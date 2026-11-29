@@ -669,10 +669,10 @@ apiRouter.post('/upload/artwork', authMiddleware, activeClientOnly, uploadArtwor
     try { fs.unlinkSync(req.file.path); } catch (_) {}
     return res.status(400).json({ error: 'Could not read artwork dimensions. Please upload a valid JPG/PNG image.' });
   }
-  const squareCover = parsedWidth === parsedHeight && parsedWidth >= 3000 && parsedWidth <= 4000;
+  const squareCover = parsedWidth === parsedHeight && parsedWidth >= 1500 && parsedWidth <= 3000;
   if (!squareCover) {
     try { fs.unlinkSync(req.file.path); } catch (_) {}
-    return res.status(400).json({ error: `Artwork must be a square 3000–4000px audio cover (received ${parsedWidth}×${parsedHeight}px).` });
+    return res.status(400).json({ error: `Artwork must be a square 1500–3000px audio cover (received ${parsedWidth}×${parsedHeight}px).` });
   }
 
   let storedFilename = req.file.filename;
@@ -1224,8 +1224,8 @@ apiRouter.patch('/releases/:id/client-edit', authMiddleware, activeClientOnly, (
   if (req.impersonatedBy) return res.status(403).json({ error: 'Client submissions can only be edited by the signed-in artist.' });
   const existing = db.findReleaseById(req.params.id);
   if (!existing || existing.userId !== req.user!.id || req.user!.role !== 'client') return res.status(404).json({ error: 'Release submission not found.' });
-  const withinWindow = Date.now() - new Date(existing.submittedAt).getTime() <= 24 * 60 * 60 * 1000;
-  if (!withinWindow && existing.status !== 'Corrections Required') return res.status(403).json({ error: 'Editing is available for 24 hours after submission and whenever the release is returned for corrections.' });
+  const withinWindow = Date.now() - new Date(existing.submittedAt).getTime() <= 12 * 60 * 60 * 1000;
+  if (!withinWindow && existing.status !== 'Corrections Required') return res.status(403).json({ error: 'Editing is available for 12 hours after submission and whenever the release is returned for corrections.' });
   const body = req.body || {};
   const title = body.title === undefined ? existing.title : String(body.title).trim().slice(0,180);
   const genre = body.genre === undefined ? existing.genre : String(body.genre).trim().slice(0,100);
@@ -1236,15 +1236,6 @@ apiRouter.patch('/releases/:id/client-edit', authMiddleware, activeClientOnly, (
   const clientNotes = body.clientNotes === undefined ? existing.clientNotes : String(body.clientNotes).trim().slice(0,3000);
   const targetReleaseDate = body.targetReleaseDate === undefined ? existing.targetReleaseDate : String(body.targetReleaseDate).trim();
   if (!title || !genre || !targetReleaseDate) return res.status(400).json({ error: 'Title, genre and target release date are required.' });
-  const editable: any = { title, genre, subGenre, language, lyricsLanguage, lyrics, clientNotes, targetReleaseDate };
-  const textFields = ['releaseType','version','previousReleaseDetails','originalReleaseDate','previousISRC','previousUPC','cLine','pLine'];
-  for (const key of textFields) if (body[key] !== undefined) editable[key] = String(body[key]).trim().slice(0, 2000);
-  const arrayFields = ['primaryArtists','featuredArtists','primaryArtistProfiles','featuredArtistProfiles','artistProfiles','composers','producers','publishers','dspSelections'];
-  for (const key of arrayFields) if (body[key] !== undefined) {
-    if (!Array.isArray(body[key])) return res.status(400).json({error:`${key} must be a list.`});
-    editable[key] = body[key];
-  }
-  for (const key of ['previouslyReleased','previewStart']) if (body[key] !== undefined) editable[key] = key === 'previouslyReleased' ? Boolean(body[key]) : Math.max(0, Number(body[key]) || 0);
   let tracks = existing.tracks;
   if (Array.isArray(body.tracks)) {
     if (!body.tracks.length) return res.status(400).json({ error: 'At least one MP3 master is required.' });
@@ -1257,7 +1248,7 @@ apiRouter.patch('/releases/:id/client-edit', authMiddleware, activeClientOnly, (
   if(body.artworkUrl!==undefined){if(!isOwnedUploadedAsset(req.user!.id,'artwork',String(body.storedArtworkFilename||''),String(body.artworkUrl||'')))return res.status(400).json({error:'Replacement artwork must be uploaded through this account.'});artworkPatch.artworkUrl=String(body.artworkUrl);artworkPatch.artworkFilename=String(body.artworkFilename||'cover-art.jpg');artworkPatch.storedArtworkFilename=String(body.storedArtworkFilename);artworkPatch.artworkDimensions=body.artworkDimensions;}
   const resubmitted = existing.status === 'Corrections Required';
   const statusHistory = [...(existing.statusHistory || []), ...(resubmitted ? [{ status:'Pending Review', timestamp:new Date().toISOString(), note:'Artist resubmitted the corrected release.' }] : [])];
-  const updated = db.updateRelease(existing.id, { ...editable, tracks, ...artworkPatch, ...(resubmitted ? { status:'Pending Review' as ReleaseStatus, statusHistory } : {}), updatedAt: new Date().toISOString() });
+  const updated = db.updateRelease(existing.id, { title, genre, subGenre, language, lyricsLanguage, lyrics, clientNotes, targetReleaseDate, tracks, ...artworkPatch, ...(resubmitted ? { status:'Pending Review' as ReleaseStatus, statusHistory } : {}), updatedAt: new Date().toISOString() });
   if(resubmitted) void sendNotification({recipientEmail:SUPER_ADMIN_EMAIL,recipientName:'STB Academy Platform Owner',subject:`Corrected release resubmitted — ${updated?.title||title}`,template:'status_change',metadata:{releaseId:existing.id,artistName:existing.artistName,status:'Pending Review'}});
   return res.json({ message: 'Submission details updated.', release: updated });
 });
@@ -1403,6 +1394,7 @@ apiRouter.post('/releases', authMiddleware, activeClientOnly, async (req: Authen
     const name = String(profile?.name || '').trim();
     if (!name) return res.status(400).json({ error: 'Every artist profile entry requires an artist name.' });
     const requestingNew = !!(profile?.spotifyProfileCreateRequested || profile?.appleMusicProfileCreateRequested);
+    if (requestingNew && !(Array.isArray(profile?.socialMediaLinks) && profile.socialMediaLinks.some((x: any) => /^https:\/\//i.test(String(x))))) return res.status(400).json({ error: `At least one valid social-media link is required to request new profiles for ${name}.` });
     if (!requestingNew && (!/^https:\/\//i.test(String(profile?.spotifyProfileUrl || '')) || !/^https:\/\//i.test(String(profile?.appleMusicProfileUrl || '')))) return res.status(400).json({ error: `Provide Spotify and Apple Music profile URLs for ${name}, or request new profiles.` });
   }
   const invalidTrack = tracksIn.find((t: any) => !String(t.filename || '').trim() || !/\.mp3$/i.test(String(t.filename || '')) || !isOwnedUploadedAsset(user.id, 'audio', String(t.storedFilename || ''), String(t.fileUrl || '')));
