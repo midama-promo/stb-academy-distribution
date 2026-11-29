@@ -27,7 +27,7 @@ export const HowItWorks: React.FC = () => {
       title: 'Your Release History',
       subtitle: 'Your Music Remains Available',
       description:
-        'Track every audio and video submission, review decision, delivery status and assigned royalty balance from your artist dashboard.',
+        'Track every audio release, review decision, delivery status and assigned royalty balance from your artist dashboard.',
       highlight: 'Release Tracking',
     },
   ];

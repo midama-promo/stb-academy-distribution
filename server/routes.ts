@@ -28,12 +28,10 @@ import type {
   ReleaseDocumentItem,
   WithdrawalRequest,
   VevoApplication,
-  OacRequest,
-  VideoSubmission,
   ArtistCredit,
   SupportMessage,
 } from './db.ts';
-import { sendNotification, sendAdminReleaseEmail, sendAdminEnquiryEmail, sendAdminVevoApplicationEmail, sendAdminVideoSubmissionEmail, sendVideoSubmissionStatusEmail, sendAnnouncementBatch } from './mailer.ts';
+import { sendNotification, sendAdminReleaseEmail, sendAdminEnquiryEmail, sendAdminVevoApplicationEmail, sendAnnouncementBatch } from './mailer.ts';
 import { requestEmailOtp, verifyEmailOtp } from './otp.ts';
 import { sendNewArtistWelcomeEmail } from './auth-mailer.ts';
 import {
@@ -145,10 +143,6 @@ const uploadArtwork = multer({
   }
 });
 
-const VIDEO_DIR = path.join(UPLOADS_DIR, 'videos');
-fs.mkdirSync(VIDEO_DIR, { recursive: true });
-const videoStorage = multer.diskStorage({ destination: (_req, _file, cb) => cb(null, VIDEO_DIR), filename: (_req, file, cb) => cb(null, `video_${Date.now()}_${Math.random().toString(36).slice(2,8)}${path.extname(file.originalname).toLowerCase()}`) });
-const uploadVideo = multer({ storage: videoStorage, limits: { fileSize: 500 * 1024 * 1024 }, fileFilter: (_req, file, cb) => { const ext = path.extname(file.originalname).toLowerCase(); if (['.mp4','.mov','.m4v'].includes(ext) || ['video/mp4','video/quicktime','video/x-m4v'].includes(file.mimetype.toLowerCase())) cb(null, true); else cb(new Error('Upload an MP4, MOV or M4V video file.')); } });
 
 const uploadAudio = multer({
   storage: audioStorage,
@@ -675,12 +669,10 @@ apiRouter.post('/upload/artwork', authMiddleware, activeClientOnly, uploadArtwor
     try { fs.unlinkSync(req.file.path); } catch (_) {}
     return res.status(400).json({ error: 'Could not read artwork dimensions. Please upload a valid JPG/PNG image.' });
   }
-  const ratio = parsedWidth && parsedHeight ? parsedWidth / parsedHeight : 0;
-  const squareCover = parsedWidth === parsedHeight && parsedWidth >= 1500 && parsedWidth <= 3000;
-  const widescreenVideoCover = Math.abs(ratio - (16 / 9)) < 0.02 && parsedWidth >= 1920 && parsedWidth <= 3840;
-  if (!squareCover && !widescreenVideoCover) {
+  const squareCover = parsedWidth === parsedHeight && parsedWidth >= 3000 && parsedWidth <= 4000;
+  if (!squareCover) {
     try { fs.unlinkSync(req.file.path); } catch (_) {}
-    return res.status(400).json({ error: `Artwork must be a square 1500–3000px audio cover or a 16:9 video cover between 1920×1080 and 3840×2160px (received ${parsedWidth}×${parsedHeight}px).` });
+    return res.status(400).json({ error: `Artwork must be a square 3000–4000px audio cover (received ${parsedWidth}×${parsedHeight}px).` });
   }
 
   let storedFilename = req.file.filename;
@@ -1135,14 +1127,8 @@ apiRouter.get('/assets/:encoded', (req: Request, res: Response) => {
     const match = paths.find(p => remoteObjectPathFromStoredName(p) === objectPath);
     return match ? [{ storedName: match, allowed: c.userId === user?.id || user?.role === 'admin' }] : [];
   })[0];
-  const videoMatch = db.getVideoSubmissions().flatMap(v => {
-    const storedName = v.storedVideoFilename;
-    return storedName && remoteObjectPathFromStoredName(storedName) === objectPath
-      ? [{ storedName, allowed: v.userId === user?.id || user?.role === 'admin' }]
-      : [];
-  })[0];
   const brandingMatch = objectPath.startsWith('site-branding/') ? { storedName: `r2:${objectPath}`, allowed: true } : null;
-  const matched = brandingMatch || releaseMatch || catalogueMatch || videoMatch;
+  const matched = brandingMatch || releaseMatch || catalogueMatch;
   if (!matched || (!matched.allowed && (!user || user.role !== 'admin'))) return res.status(403).json({ error: 'Access denied.' });
 
   try { return res.redirect(remoteSignedUrlForStoredName(matched.storedName, 300)); }
@@ -1238,8 +1224,8 @@ apiRouter.patch('/releases/:id/client-edit', authMiddleware, activeClientOnly, (
   if (req.impersonatedBy) return res.status(403).json({ error: 'Client submissions can only be edited by the signed-in artist.' });
   const existing = db.findReleaseById(req.params.id);
   if (!existing || existing.userId !== req.user!.id || req.user!.role !== 'client') return res.status(404).json({ error: 'Release submission not found.' });
-  const withinWindow = Date.now() - new Date(existing.submittedAt).getTime() <= 12 * 60 * 60 * 1000;
-  if (!withinWindow && existing.status !== 'Corrections Required') return res.status(403).json({ error: 'Editing is available for 12 hours after submission and whenever the release is returned for corrections.' });
+  const withinWindow = Date.now() - new Date(existing.submittedAt).getTime() <= 24 * 60 * 60 * 1000;
+  if (!withinWindow && existing.status !== 'Corrections Required') return res.status(403).json({ error: 'Editing is available for 24 hours after submission and whenever the release is returned for corrections.' });
   const body = req.body || {};
   const title = body.title === undefined ? existing.title : String(body.title).trim().slice(0,180);
   const genre = body.genre === undefined ? existing.genre : String(body.genre).trim().slice(0,100);
@@ -1250,6 +1236,15 @@ apiRouter.patch('/releases/:id/client-edit', authMiddleware, activeClientOnly, (
   const clientNotes = body.clientNotes === undefined ? existing.clientNotes : String(body.clientNotes).trim().slice(0,3000);
   const targetReleaseDate = body.targetReleaseDate === undefined ? existing.targetReleaseDate : String(body.targetReleaseDate).trim();
   if (!title || !genre || !targetReleaseDate) return res.status(400).json({ error: 'Title, genre and target release date are required.' });
+  const editable: any = { title, genre, subGenre, language, lyricsLanguage, lyrics, clientNotes, targetReleaseDate };
+  const textFields = ['releaseType','version','previousReleaseDetails','originalReleaseDate','previousISRC','previousUPC','cLine','pLine'];
+  for (const key of textFields) if (body[key] !== undefined) editable[key] = String(body[key]).trim().slice(0, 2000);
+  const arrayFields = ['primaryArtists','featuredArtists','primaryArtistProfiles','featuredArtistProfiles','artistProfiles','composers','producers','publishers','dspSelections'];
+  for (const key of arrayFields) if (body[key] !== undefined) {
+    if (!Array.isArray(body[key])) return res.status(400).json({error:`${key} must be a list.`});
+    editable[key] = body[key];
+  }
+  for (const key of ['previouslyReleased','previewStart']) if (body[key] !== undefined) editable[key] = key === 'previouslyReleased' ? Boolean(body[key]) : Math.max(0, Number(body[key]) || 0);
   let tracks = existing.tracks;
   if (Array.isArray(body.tracks)) {
     if (!body.tracks.length) return res.status(400).json({ error: 'At least one MP3 master is required.' });
@@ -1262,7 +1257,7 @@ apiRouter.patch('/releases/:id/client-edit', authMiddleware, activeClientOnly, (
   if(body.artworkUrl!==undefined){if(!isOwnedUploadedAsset(req.user!.id,'artwork',String(body.storedArtworkFilename||''),String(body.artworkUrl||'')))return res.status(400).json({error:'Replacement artwork must be uploaded through this account.'});artworkPatch.artworkUrl=String(body.artworkUrl);artworkPatch.artworkFilename=String(body.artworkFilename||'cover-art.jpg');artworkPatch.storedArtworkFilename=String(body.storedArtworkFilename);artworkPatch.artworkDimensions=body.artworkDimensions;}
   const resubmitted = existing.status === 'Corrections Required';
   const statusHistory = [...(existing.statusHistory || []), ...(resubmitted ? [{ status:'Pending Review', timestamp:new Date().toISOString(), note:'Artist resubmitted the corrected release.' }] : [])];
-  const updated = db.updateRelease(existing.id, { title, genre, subGenre, language, lyricsLanguage, lyrics, clientNotes, targetReleaseDate, tracks, ...artworkPatch, ...(resubmitted ? { status:'Pending Review' as ReleaseStatus, statusHistory } : {}), updatedAt: new Date().toISOString() });
+  const updated = db.updateRelease(existing.id, { ...editable, tracks, ...artworkPatch, ...(resubmitted ? { status:'Pending Review' as ReleaseStatus, statusHistory } : {}), updatedAt: new Date().toISOString() });
   if(resubmitted) void sendNotification({recipientEmail:SUPER_ADMIN_EMAIL,recipientName:'STB Academy Platform Owner',subject:`Corrected release resubmitted — ${updated?.title||title}`,template:'status_change',metadata:{releaseId:existing.id,artistName:existing.artistName,status:'Pending Review'}});
   return res.json({ message: 'Submission details updated.', release: updated });
 });
@@ -1350,10 +1345,6 @@ apiRouter.get('/artists', authMiddleware, activeClientOnly, (req: AuthenticatedR
     legacyArtists.push(...(release.primaryArtists || []).map(name => ({ name, role: 'primary' as const })));
     legacyArtists.push(...(release.featuredArtists || []).map(name => ({ name, role: 'featured' as const })));
   }
-  for (const video of db.getVideoSubmissionsForUser(user.id)) {
-    legacyArtists.push(...(video.primaryArtists || [video.artistName]).filter(Boolean).map(name => ({ name, role: 'primary' as const })));
-    legacyArtists.push(...(video.featuredArtists || []).map(name => ({ name, role: 'featured' as const })));
-  }
   // Merge historical release profile links into the saved library as well as
   // importing missing artist names. Existing URLs are preserved when legacy
   // records contain only a name, and filled in when an older release has links.
@@ -1366,7 +1357,7 @@ apiRouter.get('/artists', authMiddleware, activeClientOnly, (req: AuthenticatedR
 
 const STB_CONTRACT_VERSION = '2026-11-v1';
 function buildSTBAcademyContract(user: User, signature = ''): string {
-  return `STB ACADEMY - DISTRIBUTION — MUSIC DISTRIBUTION AGREEMENT\nFree music distribution service for independent record labels and independent artists\nAgreement version: ${STB_CONTRACT_VERSION}\n\nARTIST: ${user.artistName || user.name}\nACCOUNT EMAIL: ${user.email}\nEFFECTIVE DATE: ${new Date().toISOString()}\nE-SIGNATURE: ${signature || 'Not yet signed'}\n\n1. APPOINTMENT & AUTHORITY\nThe Artist appoints STB Academy - Distribution ("STB Academy"), a music distribution company serving independent record labels and independent artists, as a non-exclusive distributor and release administrator for the sound recordings, music videos, artwork and metadata submitted and accepted through this portal. STB Academy is not the Artist's record label and does not acquire ownership of the Artist's recordings. The Artist authorises STB Academy to prepare, deliver and administer accepted releases through its authorised distribution partners and applicable digital service providers.\n\n2. ROYALTY SPLIT\nFor each accepted release, gross royalties actually received and attributable to that release are allocated 80% to the Artist and 20% to STB Academy administration. Amounts are calculated after deductions, reversals, taxes, platform adjustments, distributor fees or other charges imposed upstream and shown in the applicable reporting. Audio and video royalty amounts are combined in the Artist's account for withdrawal. STB Academy may record and adjust release-level royalty credits based on verified statements.\n\n3. OWNERSHIP & RIGHTS\nThe Artist retains 100% ownership of the Artist's master recordings. This agreement does not transfer ownership of the master recording to STB Academy. STB Academy provides its distribution portal without upfront or subscription fees and allows unlimited artist profiles and release submissions. The 80/20 royalty allocation in this agreement is the only STB Academy distribution administration share described here; any third-party fee or deduction must be disclosed where applicable. The Artist remains responsible for obtaining and maintaining all necessary rights, consents, performer permissions, producer agreements, publishing permissions, samples clearances and artwork licences. Publishing ownership is not changed by this master-rights clause.\n\n4. DISTRIBUTION LICENCE\nFor the duration of distribution, the Artist grants STB Academy a non-exclusive, worldwide licence to deliver, reproduce, encode, communicate, monetise, market and administer the submitted content solely as needed to provide music distribution and release administration services. STB Academy may submit music and video releases to available DSPs and video platforms, including eligible services such as VEVO, subject to partner access, platform rules, technical requirements, territory availability and approval. Submission does not guarantee acceptance, placement, a release date, monetisation or continued availability.\n\n5. CONTENT ID & OFFICIAL ARTIST CHANNEL REQUESTS\nSTB Academy may submit eligible recordings for YouTube Content ID and may request a YouTube Official Artist Channel on the Artist's behalf at no separate STB Academy application fee. Approval, eligibility, matching, claims, monetisation and channel consolidation remain subject to YouTube and partner requirements. The Artist must disclose prior Content ID enrolment, conflicting distributors, licences and authorised channels, and must not create duplicate or fraudulent claims.\n\n6. AUDIO & VIDEO SUBMISSIONS\nThe Artist warrants that all metadata, audio, video, cover art, credits and release instructions are complete and accurate. Audio submissions must meet the displayed file specifications. For music videos, the Artist submits cover artwork and metadata through the portal and separately sends a required accessible download link to the full video master (for example Google Drive or MediaFire). Video delivery may be handled by STB Academy through authorised distribution partners. STB Academy does not charge an upfront portal submission fee for video submissions; third-party partner requirements and charges, if any, must be disclosed before delivery. The Artist must supply a master that meets the chosen platform's current technical specifications.\n\n7. REVIEW, CORRECTIONS & DELIVERY\nSTB Academy may mark a submission Pending Review, Approved, Corrections Required, Denied, Delivered, In Distribution or Rejected. STB Academy may request corrections, decline content that breaches law, rights, quality or platform policies, or delay submission while investigating a rights or metadata issue. Delivered means STB Academy has recorded delivery through its distribution workflow; it does not guarantee that every store has published the content.\n\n8. PAYOUTS & PAYPAL DETAILS\nThe Artist may request withdrawal of available royalty funds by linking a PayPal payout identifier and submitting a withdrawal request. STB Academy will review and manually process approved requests. A request may remain pending until payment is actually completed. STB Academy may only mark a request Paid after the manual PayPal transfer has been completed and recorded in the Artist dashboard. The Artist is responsible for checking all submitted PayPal payout identifiers. STB Academy is not liable for funds lost or misdirected because the Artist supplied incorrect or incomplete PayPal payout details, to the extent permitted by applicable law. Never provide a PIN, CVV, one-time password or online banking password.\n\n9. ARTIST WARRANTIES & INDEMNITY\nThe Artist confirms they are legally entitled to enter this agreement and that the content does not infringe third-party rights, contain unlawful material, or breach platform policies. The Artist will promptly notify STB Academy of disputes, takedown demands, ownership changes or claims. The Artist is responsible for losses, claims and costs arising from false rights declarations or unauthorised content, subject to applicable law.\n\n10. TERM, TERMINATION & TAKEDOWNS\nThis agreement applies to each submission accepted by STB Academy until the applicable distribution is terminated or taken down. The Artist may request a takedown through the portal. Removal timing depends on external distributors and DSPs. Outstanding royalties, reversals, fraud investigations and platform adjustments may be reconciled after termination.\n\n11. DATA & COMMUNICATIONS\nThe Artist authorises STB Academy to process account, release, royalty, payout and contact information as reasonably necessary to operate the music distribution service, communicate about submissions and process payouts. PayPal payout identifiers are used for payment administration; passwords, PINs, OTPs and card security codes must never be shared.\n\n12. ACCEPTANCE\nBy ticking the acceptance box and submitting the generated electronic signature, the Artist confirms that they have read, understood and agreed to this agreement, including the 80% Artist / 20% STB Academy administration royalty split and 100% Artist master ownership. The Artist's electronic acceptance, timestamp, account identity and agreement text are retained in the Artist dashboard and administrator records.\n\nSTB Academy - Distribution\nSupport: STB Academy - Distribution\nAdministration: STB Academy - Distribution\n`;
+  return `STB ACADEMY - DISTRIBUTION — MUSIC DISTRIBUTION AGREEMENT\nFree music distribution service for independent record labels and independent artists\nAgreement version: ${STB_CONTRACT_VERSION}\n\nARTIST: ${user.artistName || user.name}\nACCOUNT EMAIL: ${user.email}\nEFFECTIVE DATE: ${new Date().toISOString()}\nE-SIGNATURE: ${signature || 'Not yet signed'}\n\n1. APPOINTMENT & AUTHORITY\nThe Artist appoints STB Academy - Distribution ("STB Academy"), a music distribution company serving independent record labels and independent artists, as a non-exclusive distributor and release administrator for the sound recordings, artwork and metadata submitted and accepted through this portal. STB Academy is not the Artist's record label and does not acquire ownership of the Artist's recordings. The Artist authorises STB Academy to prepare, deliver and administer accepted releases through its authorised distribution partners and applicable digital service providers.\n\n2. ROYALTY SPLIT\nFor each accepted release, gross royalties actually received and attributable to that release are allocated 80% to the Artist and 20% to STB Academy administration. Amounts are calculated after deductions, reversals, taxes, platform adjustments, distributor fees or other charges imposed upstream and shown in the applicable reporting. Audio royalty amounts are combined in the Artist's account for withdrawal. STB Academy may record and adjust release-level royalty credits based on verified statements.\n\n3. OWNERSHIP & RIGHTS\nThe Artist retains 100% ownership of the Artist's master recordings. This agreement does not transfer ownership of the master recording to STB Academy. STB Academy provides its distribution portal without upfront or subscription fees and allows unlimited artist profiles and release submissions. The 80/20 royalty allocation in this agreement is the only STB Academy distribution administration share described here; any third-party fee or deduction must be disclosed where applicable. The Artist remains responsible for obtaining and maintaining all necessary rights, consents, performer permissions, producer agreements, publishing permissions, samples clearances and artwork licences. Publishing ownership is not changed by this master-rights clause.\n\n4. DISTRIBUTION LICENCE\nFor the duration of distribution, the Artist grants STB Academy a non-exclusive, worldwide licence to deliver, reproduce, encode, communicate, monetise, market and administer accepted audio releases solely as needed to provide music distribution and release administration services. Submission does not guarantee acceptance, placement, a release date, monetisation or continued availability.\n\n5. CONTENT ID\nSTB Academy may submit eligible recordings for YouTube Content ID. Eligibility, matching, claims and monetisation remain subject to YouTube and partner requirements. The Artist must disclose prior Content ID enrolment, conflicting distributors, licences and authorised channels, and must not create duplicate or fraudulent claims.\n\n6. AUDIO SUBMISSIONS\nThe Artist warrants that all metadata, audio, cover art, credits and release instructions are complete and accurate. Audio submissions must meet the displayed file specifications and the technical requirements of the selected music services.\n\n7. REVIEW, CORRECTIONS & DELIVERY\nSTB Academy may mark a submission Pending Review, Approved, Corrections Required, Denied, Delivered, In Distribution or Rejected. STB Academy may request corrections, decline content that breaches law, rights, quality or platform policies, or delay submission while investigating a rights or metadata issue. Delivered means STB Academy has recorded delivery through its distribution workflow; it does not guarantee that every store has published the content.\n\n8. PAYOUTS & PAYPAL DETAILS\nThe Artist may request withdrawal of available royalty funds by linking a PayPal payout identifier and submitting a withdrawal request. STB Academy will review and manually process approved requests. A request may remain pending until payment is actually completed. STB Academy may only mark a request Paid after the manual PayPal transfer has been completed and recorded in the Artist dashboard. The Artist is responsible for checking all submitted PayPal payout identifiers. STB Academy is not liable for funds lost or misdirected because the Artist supplied incorrect or incomplete PayPal payout details, to the extent permitted by applicable law. Never provide a PIN, CVV, one-time password or online banking password.\n\n9. ARTIST WARRANTIES & INDEMNITY\nThe Artist confirms they are legally entitled to enter this agreement and that the content does not infringe third-party rights, contain unlawful material, or breach platform policies. The Artist will promptly notify STB Academy of disputes, takedown demands, ownership changes or claims. The Artist is responsible for losses, claims and costs arising from false rights declarations or unauthorised content, subject to applicable law.\n\n10. TERM, TERMINATION & TAKEDOWNS\nThis agreement applies to each submission accepted by STB Academy until the applicable distribution is terminated or taken down. The Artist may request a takedown through the portal. Removal timing depends on external distributors and DSPs. Outstanding royalties, reversals, fraud investigations and platform adjustments may be reconciled after termination.\n\n11. DATA & COMMUNICATIONS\nThe Artist authorises STB Academy to process account, release, royalty, payout and contact information as reasonably necessary to operate the music distribution service, communicate about submissions and process payouts. PayPal payout identifiers are used for payment administration; passwords, PINs, OTPs and card security codes must never be shared.\n\n12. ACCEPTANCE\nBy ticking the acceptance box and submitting the generated electronic signature, the Artist confirms that they have read, understood and agreed to this agreement, including the 80% Artist / 20% STB Academy administration royalty split and 100% Artist master ownership. The Artist's electronic acceptance, timestamp, account identity and agreement text are retained in the Artist dashboard and administrator records.\n\nSTB Academy - Distribution\nSupport: STB Academy - Distribution\nAdministration: STB Academy - Distribution\n`;
 }
 apiRouter.get('/contract', authMiddleware, activeClientOnly, (req: AuthenticatedRequest, res: Response) => {
   const u = db.findUserById(req.user!.id)!;
@@ -1412,7 +1403,6 @@ apiRouter.post('/releases', authMiddleware, activeClientOnly, async (req: Authen
     const name = String(profile?.name || '').trim();
     if (!name) return res.status(400).json({ error: 'Every artist profile entry requires an artist name.' });
     const requestingNew = !!(profile?.spotifyProfileCreateRequested || profile?.appleMusicProfileCreateRequested);
-    if (requestingNew && !(Array.isArray(profile?.socialMediaLinks) && profile.socialMediaLinks.some((x: any) => /^https:\/\//i.test(String(x))))) return res.status(400).json({ error: `At least one valid social-media link is required to request new profiles for ${name}.` });
     if (!requestingNew && (!/^https:\/\//i.test(String(profile?.spotifyProfileUrl || '')) || !/^https:\/\//i.test(String(profile?.appleMusicProfileUrl || '')))) return res.status(400).json({ error: `Provide Spotify and Apple Music profile URLs for ${name}, or request new profiles.` });
   }
   const invalidTrack = tracksIn.find((t: any) => !String(t.filename || '').trim() || !/\.mp3$/i.test(String(t.filename || '')) || !isOwnedUploadedAsset(user.id, 'audio', String(t.storedFilename || ''), String(t.fileUrl || '')));
@@ -1620,144 +1610,7 @@ apiRouter.patch('/releases/:id/presave-links', authMiddleware, superAdminOnly, (
 
 
 // ----------------------------------------------------
-// VIDEO DISTRIBUTION SUBMISSIONS (available after VEVO approval)
-// ----------------------------------------------------
-apiRouter.post('/upload/video', authMiddleware, activeClientOnly, (_req: AuthenticatedRequest, res: Response) => res.status(410).json({ error: 'Upload video masters to an accessible Google Drive, MediaFire or equivalent download link and paste that link into the required field.' }));
-/* Legacy upload route retained below only as historical reference.
-apiRouter.post('/upload/video', authMiddleware, activeClientOnly, (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  if (!req.file) return res.status(400).json({ error: 'Choose a video file to upload.' });
-  const approved = db.getVevoApplicationsForUser(req.user!.id).some(a => a.status === 'Approved');
-  if (!approved) { try { fs.unlinkSync(req.file.path); } catch {} return res.status(403).json({ error: 'A VEVO channel application must be approved before video submission is available.' }); }
-  let storedFilename = req.file.filename; let fileUrl = `/uploads/videos/${req.file.filename}`;
-  if (remoteStorageConfigured) { const objectPath = `${req.user!.id}/videos/${req.file.filename}`; remoteUploadFile(req.file.path, objectPath, req.file.mimetype || 'video/mp4'); try { fs.unlinkSync(req.file.path); } catch {} storedFilename = `r2:${objectPath}`; fileUrl = `/api/assets/${encodeRemoteAssetPath(objectPath)}`; }
-  return res.json({ fileUrl, filename: req.file.originalname, storedFilename, fileSize: req.file.size });
-});
-*/
-apiRouter.post('/video-submissions', authMiddleware, activeClientOnly, (req: AuthenticatedRequest, res: Response) => {
-  const user = req.user!;
-  if (user.role !== 'client') return res.status(403).json({ error: 'Only artist accounts can submit music videos.' });
-  if (!user.contractAcceptedAt) return res.status(409).json({ error: 'Please review and sign the STB Academy Artist Distribution Agreement before submitting a video.', code: 'CONTRACT_REQUIRED' });
-  const { videoTitle, videoType, artworkUrl, artworkFilename, storedArtworkFilename, artistName, primaryArtists, featuredArtists, description, youtubeDescription, lyrics, director, language, explicit, releaseDate, notes, genre, subGenre, songLanguage, lyricsLanguage, contributors, dspSelections, version, labelName, publisher, lyricist, composer, sourceDownloadUrl, sourceDownloadLinkAccessible } = req.body || {};
-  const videoPrimaryArtists = Array.isArray(primaryArtists) ? primaryArtists.map((x: any) => String(x).trim()).filter(Boolean) : String(artistName || '').split(',').map((x: string) => x.trim()).filter(Boolean);
-  const videoFeaturedArtists = Array.isArray(featuredArtists) ? featuredArtists.map((x: any) => String(x).trim()).filter(Boolean) : [];
-  const videoCreditNames = [String(composer || '').trim(), String(lyricist || '').trim()].filter(Boolean);
-  if (videoCreditNames.some((name: string) => name.split(/\s+/).length < 2)) return res.status(400).json({ error: 'Composer and lyricist credits must use each contributor’s real first name and surname.' });
-  if (sourceDownloadLinkAccessible !== true || !/^https?:\/\//i.test(String(sourceDownloadUrl || '').trim()) || !String(videoTitle || '').trim() || !videoPrimaryArtists.length || !String(description || '').trim() || !isOwnedUploadedAsset(user.id, 'artwork', String(storedArtworkFilename || ''), String(artworkUrl || '')) || !String(genre || '').trim() || !String(language || songLanguage || '').trim() || !String(releaseDate || '').trim()) return res.status(400).json({ error: 'A valid video download URL with access confirmation, video title, at least one primary artist, description, genre, song language, release date and cover artwork are required.' });
-  const videoDate = new Date(`${String(releaseDate).trim()}T00:00:00`).getTime(); const minVideoDate = new Date(); minVideoDate.setHours(0,0,0,0); minVideoDate.setDate(minVideoDate.getDate()+7);
-  if (!Number.isFinite(videoDate) || videoDate < minVideoDate.getTime()) return res.status(400).json({ error: 'Choose a video release date at least 7 days ahead.' });
-  const now = new Date().toISOString();
-  const item: VideoSubmission = { id: `vid_${crypto.randomUUID()}`, userId: user.id, userEmail: user.email, clientName: user.name, artistName: videoPrimaryArtists.join(', ').slice(0,500), primaryArtists: videoPrimaryArtists, featuredArtists: videoFeaturedArtists, primaryArtistProfiles: Array.isArray(req.body?.primaryArtistProfiles) ? req.body.primaryArtistProfiles : [], featuredArtistProfiles: Array.isArray(req.body?.featuredArtistProfiles) ? req.body.featuredArtistProfiles : [], description: String(description).trim().slice(0,10000), youtubeDescription: String(youtubeDescription || '').slice(0,10000) || undefined, lyrics: String(lyrics || '').slice(0,20000) || undefined, videoTitle: String(videoTitle).trim().slice(0,180), videoType: ['Official Music Video','Visualizer','Lyric Video','Other'].includes(videoType) ? videoType : 'Official Music Video', videoUrl: String(sourceDownloadUrl).trim().slice(0,2000), videoFilename: 'External video download link', storedVideoFilename: undefined, fileSize: 0, artworkUrl: String(artworkUrl), artworkFilename: String(artworkFilename || 'video-cover.jpg'), storedArtworkFilename: String(storedArtworkFilename), genre: String(genre || '').trim(), subGenre: String(subGenre || '').trim(), songLanguage: String(songLanguage || language || '').trim(), lyricsLanguage: String(lyricsLanguage || '').trim(), version: String(version || '1.0').trim().slice(0,40), labelName: String(labelName || '').trim().slice(0,180), publisher: String(publisher || '').trim().slice(0,180), lyricist: String(lyricist || '').trim().slice(0,180), composer: String(composer || '').trim().slice(0,180), contributors: String(contributors || '').trim(), dspSelections: Array.isArray(dspSelections) ? dspSelections : [], director: String(director || '').trim().slice(0,180) || undefined, language: String(language || '').trim().slice(0,80) || undefined, explicit: !!explicit, releaseDate: String(releaseDate || '').trim() || undefined, notes: String(notes || '').trim().slice(0,3000) || undefined, status: 'Pending Review', grossRoyaltyAmount: 0, royaltyAmount: 0, labelShareAmount: 0, createdAt: now, updatedAt: now };
-  db.createVideoSubmission(item);
-  upsertClientArtistLibrary(user.id, [ ...(Array.isArray(req.body?.primaryArtistProfiles) ? req.body.primaryArtistProfiles.map((a:any)=>({...a, role:'primary' as const})) : videoPrimaryArtists.map(name=>({name,role:'primary' as const}))), ...(Array.isArray(req.body?.featuredArtistProfiles) ? req.body.featuredArtistProfiles.map((a:any)=>({...a, role:'featured' as const})) : videoFeaturedArtists.map(name=>({name,role:'featured' as const}))) ]);
-  void Promise.all([
-    sendAdminVideoSubmissionEmail({ ...item, clientName: user.name, email: user.email, createdAt: now }),
-    sendNotification({ recipientEmail: SUPER_ADMIN_EMAIL, recipientName: 'STB Academy Platform Owner', subject: `New Video Distribution Submission — ${item.videoTitle}`, template: 'submission_received', metadata: { submissionId: item.id, artistName: item.artistName, clientName: user.name, clientEmail: user.email, videoTitle: item.videoTitle, status: item.status } }),
-  ]).catch(err => console.error('[VIDEO] Admin notification failed:', err));
-  return res.status(201).json({ message: 'Your video has been submitted for review.', submission: item });
-});
-apiRouter.patch('/video-submissions/:id/client-edit', authMiddleware, activeClientOnly, (req: AuthenticatedRequest, res: Response) => {
-  if (req.impersonatedBy) return res.status(403).json({ error: 'Video submissions can only be edited by the signed-in artist.' });
-  const existing = db.getVideoSubmissionsForUser(req.user!.id).find(v => v.id === req.params.id);
-  if (!existing) return res.status(404).json({ error: 'Video submission not found.' });
-  const withinWindow = Date.now() - new Date(existing.createdAt).getTime() <= 12 * 60 * 60 * 1000;
-  if (!withinWindow && existing.status !== 'Corrections Required') return res.status(403).json({ error: 'Editing is available for 12 hours after submission and whenever the video is returned for corrections.' });
-  const body=req.body||{};const videoTitle=body.videoTitle===undefined?existing.videoTitle:String(body.videoTitle).trim().slice(0,180);const description=body.description===undefined?existing.description:String(body.description).trim().slice(0,10000);const videoUrl=body.videoUrl===undefined?existing.videoUrl:String(body.videoUrl).trim().slice(0,2000);
-  if(body.sourceDownloadLinkAccessible!==true||!videoTitle||!description||!/^https?:\/\//i.test(videoUrl||''))return res.status(400).json({error:'Video title, description, a valid download URL and download-access confirmation are required.'});
-  const resubmitted=existing.status==='Corrections Required';
-  const updated=db.updateVideoSubmission(existing.id,{videoTitle,description,videoUrl,...(resubmitted?{status:'Pending Review' as const}:{}),updatedAt:new Date().toISOString()});
-  if(resubmitted)void sendNotification({recipientEmail:SUPER_ADMIN_EMAIL,recipientName:'STB Academy Platform Owner',subject:`Corrected video resubmitted — ${videoTitle}`,template:'status_change',metadata:{submissionId:existing.id,artistName:existing.artistName,status:'Pending Review'}});
-  return res.json({message:'Video submission updated.',submission:updated});
-});
-apiRouter.delete('/admin/video-submissions/:id/artwork', authMiddleware, superAdminOnly, (req: AuthenticatedRequest, res: Response) => {
-  const existing=db.getVideoSubmissions().find(v=>v.id===req.params.id);if(!existing)return res.status(404).json({error:'Video submission not found.'});
-  const updated=db.updateVideoSubmission(existing.id,{artworkUrl:'',artworkFilename:'',storedArtworkFilename:undefined,updatedAt:new Date().toISOString()});return res.json({message:'Video cover artwork removed from the submission record.',submission:updated});
-});
-apiRouter.post('/admin/video-submissions/:id/artwork', authMiddleware, superAdminOnly, uploadArtwork.single('artwork'), (req: AuthenticatedRequest, res: Response) => {
-  const existing=db.getVideoSubmissions().find(v=>v.id===req.params.id);if(!existing)return res.status(404).json({error:'Video submission not found.'});if(!req.file)return res.status(400).json({error:'Choose replacement artwork.'});
-  let storedFilename=req.file.filename;let artworkUrl=`/uploads/artwork/${req.file.filename}`;if(remoteStorageConfigured){const objectPath=`${existing.userId}/artwork/${req.file.filename}`;remoteUploadFile(req.file.path,objectPath,req.file.mimetype||'image/jpeg');try{fs.unlinkSync(req.file.path);}catch{}storedFilename=`r2:${objectPath}`;artworkUrl=`/api/assets/${encodeRemoteAssetPath(objectPath)}`;}
-  const updated=db.updateVideoSubmission(existing.id,{artworkUrl,artworkFilename:req.file.originalname,storedArtworkFilename:storedFilename,updatedAt:new Date().toISOString()});return res.json({message:'Video cover artwork replaced.',submission:updated});
-});
 
-apiRouter.get('/video-submissions', authMiddleware, (req: AuthenticatedRequest, res: Response) => res.json({ submissions: req.user!.role === 'admin' ? db.getVideoSubmissions() : db.getVideoSubmissionsForUser(req.user!.id) }));
-apiRouter.delete('/video-submissions/:id', authMiddleware, activeClientOnly, (req: AuthenticatedRequest, res: Response) => {
-  if (req.impersonatedBy) return res.status(403).json({ error: 'Video submissions can only be deleted by the signed-in artist.' });
-  const existing = db.getVideoSubmissionsForUser(req.user!.id).find(v => v.id === req.params.id);
-  if (!existing) return res.status(404).json({ error: 'Video submission not found.' });
-  db.deleteVideoSubmission(existing.id);
-  return res.json({ success: true, message: 'Your video submission was deleted.' });
-});
-apiRouter.delete('/admin/video-submissions/:id', authMiddleware, superAdminOnly, (req: AuthenticatedRequest, res: Response) => {
-  const existing = db.getVideoSubmissions().find(v => v.id === req.params.id);
-  if (!existing) return res.status(404).json({ error: 'Video submission not found.' });
-  if (!db.deleteVideoSubmission(existing.id)) return res.status(500).json({ error: 'Video submission could not be deleted.' });
-  res.json({ success: true, message: 'Video submission deleted.' });
-});
-apiRouter.patch('/admin/video-submissions/:id', authMiddleware, adminOnly, (req: AuthenticatedRequest, res: Response) => {
-  const existing = db.getVideoSubmissions().find(v => v.id === req.params.id); if (!existing) return res.status(404).json({ error: 'Video submission not found.' });
-  const status = req.body?.status || existing.status; if (!['Pending Review','Approved','Corrections Required','Denied','Rejected','Delivered','In Distribution'].includes(status)) return res.status(400).json({ error: 'Choose a valid video submission status.' });
-  if (!isSuperAdminEmail(req.user!.email) && !['Approved','Corrections Required','Denied'].includes(status)) return res.status(403).json({ error: 'Normal administrators can only approve, request corrections or deny video submissions.' });
-  if (!isSuperAdminEmail(req.user!.email) && req.body?.grossRoyaltyAmount !== undefined) return res.status(403).json({ error: 'Only the super administrator can assign royalty amounts.' });
-  const grossRoyaltyAmount = req.body?.grossRoyaltyAmount === undefined ? Number((existing as any).grossRoyaltyAmount ?? (Number((existing as any).royaltyAmount || 0) / 0.8)) : Math.round(Math.max(0, Number(req.body.grossRoyaltyAmount || 0)) * 100) / 100;
-  if (!Number.isFinite(grossRoyaltyAmount) || grossRoyaltyAmount < 0) return res.status(400).json({ error: 'Enter a valid gross video royalty amount.' });
-  const royaltyAmount = Math.round((grossRoyaltyAmount * 0.8 + Number.EPSILON) * 100) / 100;
-  const normalAdminShareAmount = Math.round((grossRoyaltyAmount * 0.1 + Number.EPSILON) * 100) / 100;
-  const superAdminShareAmount = Math.round((grossRoyaltyAmount - royaltyAmount - normalAdminShareAmount + Number.EPSILON) * 100) / 100;
-  const labelShareAmount = normalAdminShareAmount + superAdminShareAmount;
-  const updated = db.updateVideoSubmission(existing.id, { status, grossRoyaltyAmount, royaltyAmount, normalAdminShareAmount, superAdminShareAmount, labelShareAmount, adminNote: String(req.body?.adminNote || '').trim().slice(0,1500) || undefined, updatedAt: new Date().toISOString() });
-  if (updated) void Promise.all([
-    sendVideoSubmissionStatusEmail({ videoTitle: existing.videoTitle, artistName: existing.artistName, clientName: existing.clientName, email: existing.userEmail, status, adminNote: updated.adminNote }),
-    sendNotification({ recipientEmail: existing.userEmail, recipientName: existing.clientName, subject: `Video Submission Update — ${existing.videoTitle}`, template: 'status_change', metadata: { artistName: existing.artistName, videoTitle: existing.videoTitle, status, adminNote: updated.adminNote || '' } }),
-  ]).catch(err => console.error('[VIDEO] Client status email failed:', err));
-  return res.json({ submission: updated, message: `Video submission marked ${status}.` });
-});
-
-// ----------------------------------------------------
-// YOUTUBE OFFICIAL ARTIST CHANNEL REQUESTS
-// Requests are stored in the platform database and reviewed in the super-admin portal.
-// ----------------------------------------------------
-apiRouter.post('/oac-requests', authMiddleware, activeClientOnly, (req: AuthenticatedRequest, res: Response) => {
-  const user = req.user!;
-  if (user.role !== 'client' || req.impersonatedBy) return res.status(403).json({ error: 'Only the signed-in client can submit an Official Artist Channel request.' });
-  const artistName = String(req.body?.artistName || user.artistName || user.name || '').trim().slice(0, 160);
-  const originalYoutubeChannel = String(req.body?.originalYoutubeChannel || '').trim();
-  const topicChannelLinks = Array.isArray(req.body?.topicChannelLinks)
-    ? req.body.topicChannelLinks.map((value: unknown) => String(value || '').trim()).filter(Boolean).slice(0, 5)
-    : [];
-  const isHttpUrl = (value: string) => { try { const parsed = new URL(value); return ['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','www.youtu.be'].includes(parsed.hostname.toLowerCase()) && (parsed.protocol === 'http:' || parsed.protocol === 'https:'); } catch { return false; } };
-  if (!artistName) return res.status(400).json({ error: 'Artist name is required.' });
-  if (!isHttpUrl(originalYoutubeChannel)) return res.status(400).json({ error: 'Enter a valid original YouTube channel URL.' });
-  if (topicChannelLinks.length < 1 || topicChannelLinks.some(link => !isHttpUrl(link))) return res.status(400).json({ error: 'Enter at least one valid YouTube Topic channel URL (maximum 5).'});
-  const now = new Date().toISOString();
-  const request: OacRequest = {
-    id: `oac_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
-    userId: user.id,
-    clientName: user.name,
-    artistName,
-    email: user.email,
-    topicChannelLinks,
-    originalYoutubeChannel,
-    status: 'Pending Review',
-    createdAt: now,
-    updatedAt: now,
-  };
-  db.createOacRequest(request);
-  res.status(201).json({ message: 'Your Official Artist Channel request has been submitted to STB Academy for review.', request });
-});
-
-apiRouter.get('/admin/oac-requests', authMiddleware, superAdminOnly, (_req: AuthenticatedRequest, res: Response) => {
-  res.json({ requests: db.getOacRequests() });
-});
-
-apiRouter.patch('/admin/oac-requests/:id', authMiddleware, superAdminOnly, (req: AuthenticatedRequest, res: Response) => {
-  const status = String(req.body?.status || '');
-  if (!['Pending Review', 'Under Review', 'Approved', 'Rejected'].includes(status)) return res.status(400).json({ error: 'Choose a valid OAC request status.' });
-  const updated = db.updateOacRequest(req.params.id, { status: status as OacRequest['status'], adminNote: String(req.body?.adminNote || '').trim().slice(0, 1500) || undefined, updatedAt: new Date().toISOString() });
-  if (!updated) return res.status(404).json({ error: 'Official Artist Channel request not found.' });
-  res.json({ message: 'Official Artist Channel request updated.', request: updated });
-});
-
-// ----------------------------------------------------
-// VEVO CHANNEL APPLICATIONS
 // Stored as an additive field in the existing application state; no existing records are replaced.
 // ----------------------------------------------------
 // VEVO channel applications have been retired from the legacy portal.
@@ -1965,8 +1818,7 @@ apiRouter.get('/admin/persistence-health', authMiddleware, adminOnly, (_req: Aut
 function calculateRoyaltySummary(userId: string) {
   const releases = db.getReleasesByUserId(userId);
   const releaseEarnings = releases.filter(r => ['Delivered','In Distribution','Completed'].includes(r.status)).reduce((sum, r) => sum + Math.max(0, Number(r.royaltyAmount || 0)), 0);
-  const videoEarnings = db.getVideoSubmissionsForUser(userId).filter(v => ['Delivered','In Distribution'].includes(v.status)).reduce((sum, v) => sum + Math.max(0, Number(v.royaltyAmount || 0)), 0);
-  const totalEarnings = releaseEarnings + videoEarnings;
+  const totalEarnings = releaseEarnings;
   const withdrawals = db.getWithdrawalsByUserId(userId);
   const pendingAmount = withdrawals.filter(w => w.status === 'pending' || w.status === 'awaiting_confirmation').reduce((sum, w) => sum + w.amount, 0);
   const paidAmount = withdrawals.filter(w => w.status === 'paid').reduce((sum, w) => sum + w.amount, 0);
@@ -2006,11 +1858,10 @@ apiRouter.get('/admin/royalties/payout-profiles', authMiddleware, superAdminOnly
 apiRouter.get('/admin/royalties/overview', authMiddleware, superAdminOnly, (_req: AuthenticatedRequest, res: Response) => {
   const releases = db.getReleases();
   const eligible = releases.filter(r => ['Delivered', 'In Distribution', 'Completed'].includes(r.status));
-  const eligibleVideos = db.getVideoSubmissions().filter(v => ['Delivered','In Distribution'].includes(v.status));
-  const gross = eligible.reduce((sum, r) => sum + Math.max(0, Number(r.grossRoyaltyAmount || 0)), 0) + eligibleVideos.reduce((sum,v)=>sum+Math.max(0,Number(v.grossRoyaltyAmount||0)),0);
-  const normalShare = eligible.reduce((sum, r) => sum + Math.max(0, Number(r.normalAdminShareAmount ?? Number(r.grossRoyaltyAmount || 0) * 0.1)), 0) + eligibleVideos.reduce((sum,v)=>sum+Math.max(0,Number((v as any).normalAdminShareAmount ?? Number(v.grossRoyaltyAmount||0)*0.1)),0);
-  const superShare = eligible.reduce((sum, r) => sum + Math.max(0, Number(r.superAdminShareAmount ?? Number(r.grossRoyaltyAmount || 0) * 0.1)), 0) + eligibleVideos.reduce((sum,v)=>sum+Math.max(0,Number((v as any).superAdminShareAmount ?? Number(v.grossRoyaltyAmount||0)*0.1)),0);
-  res.json({ grossRoyalty: Number(gross.toFixed(2)), normalAdminShare: Number(normalShare.toFixed(2)), superAdminShare: Number(superShare.toFixed(2)), eligibleReleases: eligible.length + eligibleVideos.length });
+  const gross = eligible.reduce((sum, r) => sum + Math.max(0, Number(r.grossRoyaltyAmount || 0)), 0);
+  const normalShare = eligible.reduce((sum, r) => sum + Math.max(0, Number(r.normalAdminShareAmount ?? Number(r.grossRoyaltyAmount || 0) * 0.1)), 0);
+  const superShare = eligible.reduce((sum, r) => sum + Math.max(0, Number(r.superAdminShareAmount ?? Number(r.grossRoyaltyAmount || 0) * 0.1)), 0);
+  res.json({ grossRoyalty: Number(gross.toFixed(2)), normalAdminShare: Number(normalShare.toFixed(2)), superAdminShare: Number(superShare.toFixed(2)), eligibleReleases: eligible.length });
 });
 
 apiRouter.get('/admin/royalties/summary', authMiddleware, adminOnly, (req: AuthenticatedRequest, res: Response) => {

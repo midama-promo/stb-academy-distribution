@@ -1,4 +1,4 @@
-import { User, Release, Enquiry, OacRequest, NotificationLog, AdminStats, ReleaseStatus, WithdrawalRequest, ArtistCredit } from '../types';
+import { User, Release, Enquiry, NotificationLog, AdminStats, ReleaseStatus, WithdrawalRequest, ArtistCredit } from '../types';
 
 export interface PlanUsageResponse {
   planId: 'free' | 'starter';
@@ -84,10 +84,6 @@ class ApiService {
   async deleteClientRelease(id:string):Promise<{success:boolean;message:string}> { return this.request(`/api/releases/${id}/client-delete`,{method:'DELETE'}); }
   async removeReleaseArtwork(id:string):Promise<{message:string;release:Release}> { return this.request(`/api/releases/${id}/artwork`,{method:'DELETE'}); }
   async replaceReleaseArtwork(id:string,file:File):Promise<{message:string;release:Release}> { const form=new FormData();form.append('artwork',file);return this.request(`/api/releases/${id}/artwork`,{method:'POST',body:form}); }
-  async updateClientVideoSubmission(id:string,payload:{videoTitle:string;description:string;videoUrl:string;sourceDownloadLinkAccessible:boolean}):Promise<{message:string;submission:any}> { return this.request(`/api/video-submissions/${id}/client-edit`,{method:'PATCH',body:JSON.stringify(payload)}); }
-  async replaceVideoArtwork(id:string,file:File):Promise<{message:string;submission:any}> { const form=new FormData();form.append('artwork',file);return this.request(`/api/admin/video-submissions/${id}/artwork`,{method:'POST',body:form}); }
-  async removeVideoArtwork(id:string):Promise<{message:string;submission:any}> { return this.request(`/api/admin/video-submissions/${id}/artwork`,{method:'DELETE'}); }
-  async deleteClientVideoSubmission(id:string):Promise<{success:boolean;message:string}> { return this.request(`/api/video-submissions/${id}`,{method:'DELETE'}); }
   async getClientMessages():Promise<{messages:any[]}> { return this.request('/api/messages'); }
   async sendClientMessage(message:string):Promise<{message:any}> { return this.request('/api/messages',{method:'POST',body:JSON.stringify({message})}); }
   async getAdminMessages():Promise<{threads:Array<{userId:string;userName:string;userEmail:string;messages:any[]} >}> { return this.request('/api/admin/messages'); }
@@ -263,16 +259,7 @@ class ApiService {
   async getVevoApplications(): Promise<{ applications: any[] }> { return this.request('/api/vevo/applications'); }
 
 
-  async uploadVideo(file: File): Promise<{ fileUrl: string; filename: string; storedFilename: string; fileSize: number }> {
-    const formData = new FormData(); formData.append('video', file);
-    return this.request('/api/upload/video', { method: 'POST', body: formData });
-  }
-  async submitVideoSubmission(payload: any): Promise<{ message: string; submission: any }> { return this.request('/api/video-submissions', { method: 'POST', body: JSON.stringify(payload) }); }
-  async getVideoSubmissions(): Promise<{ submissions: any[] }> { return this.request('/api/video-submissions'); }
-  async deleteVideoSubmission(id: string): Promise<{ success: boolean; message: string }> { return this.request(`/api/admin/video-submissions/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
-  async updateVideoSubmission(id: string, payload: { status?: 'Pending Review'|'Approved'|'Corrections Required'|'Denied'|'Rejected'|'Delivered'|'In Distribution'; adminNote?: string; grossRoyaltyAmount?: number }): Promise<{ message: string; submission: any }> { return this.request(`/api/admin/video-submissions/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }); }
-
-  async updatePreSaveLinks(id: string, links: Array<{ id?: string; label: string; url: string }>): Promise<{ message: string; release: Release }> {
+async updatePreSaveLinks(id: string, links: Array<{ id?: string; label: string; url: string }>): Promise<{ message: string; release: Release }> {
     return this.request<{ message: string; release: Release }>(`/api/releases/${id}/presave-links`, {
       method: 'PATCH',
       body: JSON.stringify({ links }),
@@ -540,16 +527,6 @@ class ApiService {
     });
   }
 
-  // YouTube Official Artist Channel requests
-  async submitOacRequest(payload: { artistName: string; topicChannelLinks: string[]; originalYoutubeChannel: string }): Promise<{ message: string; request: OacRequest }> {
-    return this.request('/api/oac-requests', { method: 'POST', body: JSON.stringify(payload) });
-  }
-  async getAdminOacRequests(): Promise<{ requests: OacRequest[] }> {
-    return this.request('/api/admin/oac-requests');
-  }
-  async updateOacRequest(id: string, payload: { status: OacRequest['status']; adminNote?: string }): Promise<{ message: string; request: OacRequest }> {
-    return this.request(`/api/admin/oac-requests/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
-  }
 
   // Notifications
   async getNotifications(): Promise<{ notifications: NotificationLog[] }> {

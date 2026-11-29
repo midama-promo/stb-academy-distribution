@@ -49,7 +49,7 @@ export const Hero: React.FC<HeroProps> = ({
           </h1>
 
           <p className="text-lg sm:text-xl text-neutral-300 max-w-2xl mx-auto font-normal leading-relaxed">
-            STB Academy - Distribution is a free music distribution company serving independent record labels and independent artists. We help you deliver audio and music videos to digital platforms, manage releases and track royalties — with no upfront or subscription fees.
+            STB Academy - Distribution is a free music distribution company serving independent record labels and independent artists. We help you deliver audio releases to digital platforms, manage releases and track royalties — with no upfront or subscription fees.
           </p>
 
           {/* Primary Action Buttons */}
@@ -110,8 +110,8 @@ export const Hero: React.FC<HeroProps> = ({
             </div>
             <div className="p-4 bg-neutral-900/40 border border-neutral-800/80 rounded-xl">
               <Music className="w-5 h-5 text-orange-500 mx-auto mb-2" />
-              <h4 className="text-xs font-bold text-white font-['Space_Grotesk'] uppercase tracking-wider">Audio & Video Distribution</h4>
-              <p className="text-[11px] text-neutral-400 mt-1">Professional delivery workflows for music and video releases</p>
+              <h4 className="text-xs font-bold text-white font-['Space_Grotesk'] uppercase tracking-wider">Audio Distribution</h4>
+              <p className="text-[11px] text-neutral-400 mt-1">Professional delivery workflows for music releases</p>
             </div>
             <div className="p-4 bg-neutral-900/40 border border-neutral-800/80 rounded-xl">
               <Disc className="w-5 h-5 text-orange-500 mx-auto mb-2" />

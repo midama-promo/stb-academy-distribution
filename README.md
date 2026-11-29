@@ -20,11 +20,10 @@ Only PayPal email, mobile, username and PayPal.Me identifiers are accepted. Neve
 
 - Audio: at least one MP3 master and cover artwork are mandatory.
 - Previously released audio: original release date, ISRC and UPC are required.
-- Video: cover artwork, metadata and an accessible external video-master download URL are mandatory. Artists must make the link downloadable by the STB Academy team.
 - Artists can edit submission details and replace audio/artwork within 12 hours of submission, or whenever corrections are requested.
 - Artists can delete their submissions and request takedowns.
 - Owner-only final release statuses: Delivered, In Distribution and Rejected. Pre-save links are owner-only and are available for Delivered/In Distribution releases.
-- Owner can assign release UPC and ISRCs, including per-track ISRCs, and replace/remove cover artwork for audio and video submissions.
+- Owner can assign release UPC and ISRCs, including per-track ISRCs, and replace/remove audio release cover artwork.
 
 ## Messaging and account controls
 
@@ -65,4 +64,4 @@ Deploy as a Node service on Render with Node 20.19 or newer. Set a unique sessio
 
 ## Validation note
 
-This archive has been syntax-checked with the TypeScript transpiler. A full `npm run lint` and Vite production build could not be run in this environment because project dependencies were not installed. Complete those checks after `npm install`, then test the owner, both operations-admin, artist, impersonation, audio, video, PayPal request and payment-processing flows in a staging deployment before production use.
+This archive has been syntax-checked with the TypeScript transpiler. A full `npm run lint` and Vite production build could not be run in this environment because project dependencies were not installed. Complete those checks after `npm install`, then test the owner, both operations-admin, artist, impersonation, audio, PayPal request and payment-processing flows in a staging deployment before production use.

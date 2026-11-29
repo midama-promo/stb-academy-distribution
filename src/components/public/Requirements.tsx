@@ -214,7 +214,7 @@ export const Requirements: React.FC = () => {
                     <AlertTriangle className="w-4 h-4 text-orange-500" />
                   )}
                   <span className={testArtworkResult.validSize ? 'text-orange-400' : 'text-orange-400'}>
-                    {testArtworkResult.validSize ? '1000–2500px OK' : 'Size Invalid'}
+                    {testArtworkResult.validSize ? '3000–4000px OK' : 'Size Invalid'}
                   </span>
                 </div>
 

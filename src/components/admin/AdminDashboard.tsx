@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { VideoSubmissions } from '../common/VideoSubmissions';
 import {
   Shield,
   Disc,
@@ -36,7 +35,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { Release, User, Enquiry, OacRequest, AdminStats, ReleaseStatus, WithdrawalRequest } from '../../types';
+import { Release, User, Enquiry, AdminStats, ReleaseStatus, WithdrawalRequest } from '../../types';
 import { api } from '../../services/api';
 import { Logo } from '../common/Logo';
 
@@ -68,14 +67,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [siteLogoUploading, setSiteLogoUploading] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   
-  const [activeTab, setActiveTab] = useState<'releases' | 'clients' | 'campaigns' | 'enquiries' | 'oac' | 'messages' | 'royalties' | 'settings'>('releases');
+  const [activeTab, setActiveTab] = useState<'releases' | 'clients' | 'campaigns' | 'enquiries' | 'messages' | 'royalties' | 'settings'>('releases');
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [releases, setReleases] = useState<Release[]>([]);
-  const [videoSubmissions, setVideoSubmissions] = useState<any[]>([]);
   const [clients, setClients] = useState<User[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
-  const [oacRequests, setOacRequests] = useState<OacRequest[]>([]);
-  const [oacSavingId, setOacSavingId] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -308,10 +304,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         api.getReleases().then(r => setReleases(r.releases)),
         api.getAdminClients().then(r => setClients(r.clients)),
         api.getAdminEnquiries().then(r => setEnquiries(r.enquiries)),
-        ...(isSuperAdmin ? [api.getAdminOacRequests().then(r => setOacRequests(r.requests || []))] : []),
         (isSuperAdmin ? api.getAdminRoyaltyWithdrawals().then(r => setRoyaltyWithdrawals(r.withdrawals || [])) : api.getAdminRoyaltySummary().then(r => { setAdminRoyaltySummary({totalEarnings:r.totalEarnings,pendingAmount:r.pendingAmount,paidAmount:r.paidAmount,availableAmount:r.availableAmount}); setRoyaltyWithdrawals(r.withdrawals || []); })),
         ...(isSuperAdmin ? [api.getAdminRoyaltyAdmins().then(r => { setAdminRoyaltyAdmins(r.admins); setAdminAllocationInputs(Object.fromEntries(r.admins.map(a=>[a.id,String(a.adminRoyaltyAllocation||0)]))); }), api.getAdminRoyaltyOverview().then(r => setAdminRoyaltyOverview(r)), api.getAdminPayoutProfiles().then(r=>setAdminPayoutProfiles(r.profiles||[]))] : []),
-        api.getVideoSubmissions().then(r => setVideoSubmissions(r.submissions || [])),
       ];
       const results = await Promise.allSettled(tasks);
       const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -334,34 +328,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     window.addEventListener('stbacademy:release-status-updated', handleStatusUpdated);
     return () => window.removeEventListener('stbacademy:release-status-updated', handleStatusUpdated);
   }, []);
-
-
-  // Keep the super-admin OAC inbox current while it is open.
-  useEffect(() => {
-    if (!isSuperAdmin || activeTab !== 'oac') return;
-    let cancelled = false;
-    const refreshOacRequests = async () => {
-      try {
-        const result = await api.getAdminOacRequests();
-        if (!cancelled) setOacRequests(result.requests || []);
-      } catch (err) {
-        console.error('[ADMIN] Could not refresh OAC requests:', err);
-      }
-    };
-    void refreshOacRequests();
-    const interval = window.setInterval(refreshOacRequests, 20000);
-    return () => { cancelled = true; window.clearInterval(interval); };
-  }, [isSuperAdmin, activeTab]);
-
-  const saveOacRequest = async (request: OacRequest, status: OacRequest['status']) => {
-    try {
-      setOacSavingId(request.id);
-      const result = await api.updateOacRequest(request.id, { status, adminNote: request.adminNote || '' });
-      setOacRequests(prev => prev.map(item => item.id === result.request.id ? result.request : item));
-    } catch (err: any) {
-      alert(err?.message || 'Could not update the Official Artist Channel request.');
-    } finally { setOacSavingId(null); }
-  };
 
   const handleToggleClientStatus = async (client: User) => {
     if (client.status === 'disabled') {
@@ -683,14 +649,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <span>Enquiries Desk ({enquiries.length})</span>
           </button>
 
-          {isSuperAdmin && <button
-            onClick={() => setActiveTab('oac')}
-            className={`pb-3 border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'oac' ? 'border-orange-600 text-white font-bold' : 'border-transparent text-neutral-400 hover:text-white'}`}
-          >
-            <Link2 className="w-4 h-4 text-orange-500" />
-            <span>OAC Requests ({oacRequests.filter(request => request.status === 'Pending Review' || request.status === 'Under Review').length})</span>
-          </button>}
-
           <button
             onClick={() => setActiveTab('messages')}
             className={`pb-3 border-b-2 transition-colors flex items-center gap-2 ${
@@ -726,31 +684,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {isSuperAdmin && activeTab === 'campaigns' && <ClientEmailCampaignManager />}
 
 
-        {isSuperAdmin && activeTab === 'oac' && (
-          <div className="space-y-5">
-            <div>
-              <h2 className="text-xl font-bold text-white">YouTube Official Artist Channel Requests</h2>
-              <p className="mt-1 text-xs text-neutral-400">Requests submitted by clients from their dashboards. New requests refresh automatically while this inbox is open.</p>
-            </div>
-            {oacRequests.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-neutral-800 bg-neutral-900/30 p-8 text-center text-xs text-neutral-500">No Official Artist Channel requests have been submitted yet.</div>
-            ) : oacRequests.map(request => (
-              <article key={request.id} className="space-y-4 rounded-2xl border border-neutral-800 bg-neutral-900/60 p-5">
-                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-                  <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold text-white">{request.artistName}</h3><span className={`rounded-full border px-2 py-1 text-[10px] ${request.status==='Approved'?'border-emerald-800 bg-emerald-950/40 text-emerald-300':request.status==='Rejected'?'border-red-800 bg-red-950/40 text-red-300':'border-amber-800 bg-amber-950/40 text-amber-300'}`}>{request.status}</span></div><p className="mt-1 text-xs text-neutral-400">{request.clientName} · {request.email}</p></div>
-                  <span className="text-[10px] text-neutral-500">Submitted {new Date(request.createdAt).toLocaleString()}</span>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-3"><p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">Original YouTube channel</p><a href={request.originalYoutubeChannel} target="_blank" rel="noreferrer" className="break-all text-xs text-orange-300 hover:underline">{request.originalYoutubeChannel}</a></div>
-                  <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-3"><p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">Topic channel links</p><div className="space-y-1">{request.topicChannelLinks.map((link,index)=><a key={`${request.id}-${index}`} href={link} target="_blank" rel="noreferrer" className="block break-all text-xs text-orange-300 hover:underline">Topic {index+1}: {link}</a>)}</div></div>
-                </div>
-                <label className="block text-xs text-neutral-300">Administrator notes<textarea value={request.adminNote || ''} onChange={e=>setOacRequests(prev=>prev.map(item=>item.id===request.id?{...item,adminNote:e.target.value}:item))} rows={2} maxLength={1500} placeholder="Internal review notes or follow-up details…" className="mt-1 w-full rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-white"/></label>
-                <div className="flex flex-wrap items-center gap-2"><label className="text-xs text-neutral-400">Status</label><select value={request.status} onChange={e=>setOacRequests(prev=>prev.map(item=>item.id===request.id?{...item,status:e.target.value as OacRequest['status']}:item))} className="rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-white"><option>Pending Review</option><option>Under Review</option><option>Approved</option><option>Rejected</option></select><button type="button" disabled={oacSavingId===request.id} onClick={()=>saveOacRequest(request,request.status)} className="rounded-lg bg-orange-600 px-4 py-2 text-xs font-bold text-white hover:bg-orange-500 disabled:opacity-50">{oacSavingId===request.id?'Saving…':'Save review'}</button></div>
-              </article>
-            ))}
-          </div>
-        )}
-
         {activeTab === 'royalties' && (
           <div className="space-y-6">
             {!isSuperAdmin && <section className="rounded-2xl border border-orange-800/50 bg-orange-950/20 p-5"><p className="text-xs uppercase tracking-wider text-orange-300">Your assigned royalty allocation</p><div className="mt-2 text-3xl font-black text-white">R{adminRoyaltySummary.totalEarnings.toFixed(2)}</div><p className="mt-1 text-xs text-neutral-400">PayPal: {user?.payoutProfile?'Linked':'Not linked'} · Available R{adminRoyaltySummary.availableAmount.toFixed(2)} · Pending R{adminRoyaltySummary.pendingAmount.toFixed(2)} · Paid R{adminRoyaltySummary.paidAmount.toFixed(2)}</p><button type="button" onClick={()=>setPayoutModalOpen(true)} disabled={false} className="mt-4 rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-40">Link PayPal / Request payment</button></section>}
@@ -761,7 +694,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <p className="text-xs text-neutral-400 mt-1">Review PayPal payment requests and monitor release-level royalty allocations. Financial allocations are managed separately from release reviews.</p>
             </div>
 
-            {isSuperAdmin ? <div className="grid grid-cols-1 sm:grid-cols-3 gap-3"><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">Artist royalties assigned</span><strong className="text-xl text-orange-300">R{(releases.filter(r => ['Delivered','In Distribution','Completed'].includes(r.status)).reduce((sum, r) => sum + Number(r.royaltyAmount || 0), 0) + videoSubmissions.filter(v => ['Delivered','In Distribution'].includes(v.status)).reduce((sum, v) => sum + Number(v.royaltyAmount || 0), 0)).toFixed(2)}</strong></div><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">Pending Payments</span><strong className="text-xl text-amber-400">R{royaltyWithdrawals.filter(w => w.status === 'pending').reduce((sum, w) => sum + w.amount, 0).toFixed(2)}</strong></div><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">Paid Payments</span><strong className="text-xl text-blue-400">R{royaltyWithdrawals.filter(w => w.status === 'paid').reduce((sum, w) => sum + w.amount, 0).toFixed(2)}</strong></div></div> : <div className="grid grid-cols-1 sm:grid-cols-3 gap-3"><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">My assigned allocation</span><strong className="text-xl text-orange-300">R{adminRoyaltySummary.totalEarnings.toFixed(2)}</strong></div><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">Available</span><strong className="text-xl text-orange-400">R{adminRoyaltySummary.availableAmount.toFixed(2)}</strong></div><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">Paid</span><strong className="text-xl text-blue-400">R{adminRoyaltySummary.paidAmount.toFixed(2)}</strong></div></div>}
+            {isSuperAdmin ? <div className="grid grid-cols-1 sm:grid-cols-3 gap-3"><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">Artist royalties assigned</span><strong className="text-xl text-orange-300">R{(releases.filter(r => ['Delivered','In Distribution','Completed'].includes(r.status)).reduce((sum, r) => sum + Number(r.royaltyAmount || 0), 0)).toFixed(2)}</strong></div><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">Pending Payments</span><strong className="text-xl text-amber-400">R{royaltyWithdrawals.filter(w => w.status === 'pending').reduce((sum, w) => sum + w.amount, 0).toFixed(2)}</strong></div><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">Paid Payments</span><strong className="text-xl text-blue-400">R{royaltyWithdrawals.filter(w => w.status === 'paid').reduce((sum, w) => sum + w.amount, 0).toFixed(2)}</strong></div></div> : <div className="grid grid-cols-1 sm:grid-cols-3 gap-3"><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">My assigned allocation</span><strong className="text-xl text-orange-300">R{adminRoyaltySummary.totalEarnings.toFixed(2)}</strong></div><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">Available</span><strong className="text-xl text-orange-400">R{adminRoyaltySummary.availableAmount.toFixed(2)}</strong></div><div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl"><span className="text-[10px] uppercase text-neutral-500 block">Paid</span><strong className="text-xl text-blue-400">R{adminRoyaltySummary.paidAmount.toFixed(2)}</strong></div></div>}
 
             {royaltyWithdrawals.length === 0 ? (
               <div className="p-12 text-center bg-neutral-900/30 border border-dashed border-neutral-800 rounded-2xl text-xs text-neutral-500">No withdrawal requests have been submitted yet.</div>
@@ -819,7 +752,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* TAB 1: RELEASES MANAGEMENT */}
         {activeTab === 'releases' && (
           <div className="space-y-6">
-            <VideoSubmissions admin superAdmin={isSuperAdmin} onUpdated={submission => setVideoSubmissions(prev => prev.map(item => item.id === submission.id ? submission : item))} />
             {/* Filter controls */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="relative w-full sm:w-80">
@@ -1242,7 +1174,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </main>
 
       {!isSuperAdmin && <RoyaltyWithdrawalModal isOpen={payoutModalOpen} summary={adminRoyaltySummary} payoutProfile={user?.payoutProfile} onClose={()=>setPayoutModalOpen(false)} onProfileLinked={()=>void refreshUser()} onSubmitted={(summary,withdrawal)=>{setAdminRoyaltySummary(summary);setRoyaltyWithdrawals(prev=>[withdrawal,...prev]);void refreshUser();}} />}
-      {tutorialOpen && <div className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"><div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950 p-6"><div className="flex items-start justify-between gap-4"><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-orange-400">STB Academy administrator guide</p><h2 className="mt-1 text-xl font-bold text-white">Get started with your admin portal</h2><p className="mt-2 text-xs text-neutral-400">A quick guide to the tools available to both administrators.</p></div><button onClick={closeTutorial} className="rounded-lg border border-neutral-700 px-3 py-2 text-xs text-white">Close</button></div><div className="mt-5 grid gap-3 sm:grid-cols-2">{[{t:'Releases Management',d:'Review audio releases, inspect metadata and artwork, approve, deny, request corrections, update delivery status, download submitted assets and manage eligible pre-save links.'},{t:'Clients & Artists',d:'View client accounts, search artists, register clients, edit account details, disable access and open a client dashboard when support is needed.'},{t:'Email Campaigns',d:'Select registered client recipients, compose a subject and message, preview the email, send a test and send campaigns. Campaign history records delivery results.'},{t:'Enquiries',d:'Review and respond to messages submitted through the public contact form.'},{t:'Royalties & Withdrawals',d:'Assign admin royalty allocations, set gross release royalties, review PayPal payment requests and mark completed payments Paid.'},{t:'Settings',d:'Change the website logo, configure public social-media buttons, and export or restore application data backups.'},{t:'Video Submissions',d:'Review video metadata, artwork and the required external video master download link. Final delivery and royalty controls are restricted.'}].map(item=><div key={item.t} className="rounded-xl border border-neutral-800 bg-neutral-900/70 p-4"><h3 className="text-sm font-bold text-white">{item.t}</h3><p className="mt-2 text-xs leading-5 text-neutral-400">{item.d}</p></div>)}</div><div className="mt-5 flex justify-end"><button onClick={closeTutorial} className="rounded-xl bg-orange-600 px-5 py-2.5 text-xs font-bold text-white">Finish tutorial</button></div></div></div>}
+      {tutorialOpen && <div className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"><div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950 p-6"><div className="flex items-start justify-between gap-4"><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-orange-400">STB Academy administrator guide</p><h2 className="mt-1 text-xl font-bold text-white">Get started with your admin portal</h2><p className="mt-2 text-xs text-neutral-400">A quick guide to the tools available to both administrators.</p></div><button onClick={closeTutorial} className="rounded-lg border border-neutral-700 px-3 py-2 text-xs text-white">Close</button></div><div className="mt-5 grid gap-3 sm:grid-cols-2">{[{t:'Releases Management',d:'Review audio releases, inspect metadata and artwork, approve, deny, request corrections, update delivery status, download submitted assets and manage eligible pre-save links.'},{t:'Clients & Artists',d:'View client accounts, search artists, register clients, edit account details, disable access and open a client dashboard when support is needed.'},{t:'Email Campaigns',d:'Select registered client recipients, compose a subject and message, preview the email, send a test and send campaigns. Campaign history records delivery results.'},{t:'Enquiries',d:'Review and respond to messages submitted through the public contact form.'},{t:'Royalties & Withdrawals',d:'Assign admin royalty allocations, set gross release royalties, review PayPal payment requests and mark completed payments Paid.'},{t:'Settings',d:'Change the website logo, configure public social-media buttons, and export or restore application data backups.'}].map(item=><div key={item.t} className="rounded-xl border border-neutral-800 bg-neutral-900/70 p-4"><h3 className="text-sm font-bold text-white">{item.t}</h3><p className="mt-2 text-xs leading-5 text-neutral-400">{item.d}</p></div>)}</div><div className="mt-5 flex justify-end"><button onClick={closeTutorial} className="rounded-xl bg-orange-600 px-5 py-2.5 text-xs font-bold text-white">Finish tutorial</button></div></div></div>}
 
       {/* MODAL: PRE-SAVE LINK MANAGER */}
       {preSaveRelease && (

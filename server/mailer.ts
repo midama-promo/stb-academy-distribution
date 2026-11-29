@@ -269,30 +269,6 @@ export async function sendAdminVevoApplicationEmail(application: { artistName: s
   await sendAdminEmails(`[VEVO APPLICATION] ${application.artistName}`, body);
 }
 
-export async function sendAdminVideoSubmissionEmail(video: Record<string, any>): Promise<void> {
-  const orderedFields: Array<[string, any]> = [
-    ['Video title', video.videoTitle], ['Primary artists', (video.primaryArtists || [video.artistName]).join(', ')],
-    ['Featured artists', (video.featuredArtists || []).join(', ')], ['Video type', video.videoType],
-    ['Client name', video.clientName], ['Client email', video.email], ['Label', video.labelName],
-    ['Genre', video.genre], ['Subgenre', video.subGenre], ['Song language', video.songLanguage || video.language],
-    ['Lyrics language', video.lyricsLanguage], ['Version', video.version], ['Release date', video.releaseDate],
-    ['Director / production company', video.director], ['Publisher', video.publisher], ['Composer', video.composer],
-    ['Lyricist', video.lyricist], ['Explicit content', video.explicit ? 'Yes' : 'No'],
-    ['Requested DSPs (selected order)', (video.dspSelections || []).join(', ')],
-    ['Description', video.description], ['YouTube description', video.youtubeDescription], ['Lyrics', video.lyrics],
-    ['Contributors', video.contributors], ['Additional notes', video.notes],
-    ['Artwork filename', video.artworkFilename], ['Artwork URL', video.artworkUrl],
-    ['Submitted', video.createdAt], ['Video master download link', video.videoUrl || 'Not supplied'],
-  ];
-  const body = `A client submitted a music video for distribution through STB Academy.\n\n${orderedFields.map(([label, value]) => `${label}: ${value ?? 'Not supplied'}`).join('\n\n')}\n\nComplete submitted metadata (JSON):\n${JSON.stringify(video, null, 2)}\n\nReview the submission in the Admin Dashboard.`;
-  await sendAdminEmails(`[VIDEO DISTRIBUTION SUBMISSION] ${video.videoTitle} — ${video.artistName}`, body);
-}
-
-export async function sendVideoSubmissionStatusEmail(video: { videoTitle: string; artistName: string; clientName: string; email: string; status: string; adminNote?: string }): Promise<void> {
-  const body = `Hello ${video.clientName},\n\nYour video submission for \"${video.videoTitle}\" by ${video.artistName} has been updated.\n\nNew status: ${video.status}\n${video.adminNote ? `Administrator note: ${video.adminNote}\n` : ''}\nSign in to your STB Academy dashboard to view the latest details.`;
-  await sendResendEmail(video.email, `[STB Academy] Video submission update — ${video.videoTitle}`, body);
-}
-
 export async function sendAdminTakedownEmail(release: Release): Promise<void> {
   const body = `A takedown request was submitted.\n\nReference: ${release.refNumber}\nRelease: ${release.title}\nArtist: ${release.primaryArtists.join(', ')}\nClient: ${release.artistLabelName}\nEmail: ${release.userEmail}\nStatus: ${release.status}\n\nOpen the Admin Portal to process the request.`;
   try { await sendAdminEmails(`[TAKEDOWN REQUEST] ${release.title} — ${release.refNumber}`, body); }

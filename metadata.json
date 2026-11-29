@@ -1,6 +1,6 @@
 {
   "name": "STB Academy - Distribution",
-  "description": "Free worldwide audio and music video distribution company serving independent record labels and independent artists, with no upfront or subscription fees.",
+  "description": "Free worldwide audio distribution company serving independent record labels and independent artists, with no upfront or subscription fees.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["Audio distribution management", "Music video metadata submissions", "Artist royalty management", "Resend email OTP", "Neon PostgreSQL", "Cloudflare R2"]
+  "majorCapabilities": ["Audio distribution management", "Artist royalty management", "Resend email OTP", "Neon PostgreSQL", "Cloudflare R2"]
 }

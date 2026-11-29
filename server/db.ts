@@ -210,20 +210,6 @@ export interface Enquiry {
   status: 'new' | 'read' | 'replied';
 }
 
-export interface OacRequest {
-  id: string;
-  userId: string;
-  clientName: string;
-  artistName: string;
-  email: string;
-  topicChannelLinks: string[];
-  originalYoutubeChannel: string;
-  status: 'Pending Review' | 'Under Review' | 'Approved' | 'Rejected';
-  adminNote?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface CatalogueTrack extends TrackItem {
   isrc?: string;
 }
@@ -315,28 +301,17 @@ export interface VevoApplication {
   createdAt: string; updatedAt: string;
 }
 
-export interface VideoSubmission {
-  id: string; userId: string; userEmail: string; clientName: string; artistName: string;
-  videoTitle: string; videoType: 'Official Music Video' | 'Visualizer' | 'Lyric Video' | 'Other';
-  videoUrl: string; videoFilename: string; sourceDownloadUrl?: string; storedVideoFilename?: string; fileSize: number; artworkUrl?: string; artworkFilename?: string; storedArtworkFilename?: string; royaltyAmount?: number; grossRoyaltyAmount?: number; labelShareAmount?: number; normalAdminShareAmount?: number; superAdminShareAmount?: number;
-  director?: string; description?: string; youtubeDescription?: string; lyrics?: string; primaryArtists?: string[]; featuredArtists?: string[]; primaryArtistProfiles?: ArtistCredit[]; featuredArtistProfiles?: ArtistCredit[]; language?: string; songLanguage?: string; lyricsLanguage?: string; genre?: string; subGenre?: string; version?: string; labelName?: string; publisher?: string; lyricist?: string; composer?: string; contributors?: string; dspSelections?: string[]; explicit: boolean; releaseDate?: string; notes?: string;
-  status: 'Pending Review' | 'Approved' | 'Corrections Required' | 'Denied' | 'Rejected' | 'Delivered' | 'In Distribution';
-  adminNote?: string; createdAt: string; updatedAt: string;
-}
-
 export interface DatabaseSchema {
   _version?: number;
   users: User[];
   releases: Release[];
   enquiries: Enquiry[];
-  oacRequests: OacRequest[];
   notifications: NotificationLog[];
   catalogue: CatalogueEntry[];
   withdrawals: WithdrawalRequest[];
   presavePages: SmartPreSavePage[];
   emailCampaigns: EmailCampaign[];
   vevoApplications: VevoApplication[];
-  videoSubmissions: VideoSubmission[];
   supportMessages: SupportMessage[];
   siteSettings?: { logoUrl?: string; socialLinks?: Array<{ platform: string; url: string }> };
 }
@@ -465,14 +440,12 @@ const INITIAL_DB: DatabaseSchema = {
   ],
   releases: [],
   enquiries: [],
-  oacRequests: [],
   notifications: [],
   catalogue: [],
   withdrawals: [],
   presavePages: [],
   emailCampaigns: [],
   vevoApplications: [],
-  videoSubmissions: [],
   supportMessages: [],
   siteSettings: { logoUrl: '', socialLinks: [] },
 };
@@ -584,7 +557,6 @@ class Database {
     const users: User[] = Array.isArray(parsed.users) ? parsed.users : [];
     const releases: Release[] = Array.isArray(parsed.releases) ? parsed.releases : [];
     const enquiries: Enquiry[] = Array.isArray(parsed.enquiries) ? parsed.enquiries : [];
-    const oacRequests: OacRequest[] = Array.isArray(parsed.oacRequests) ? parsed.oacRequests : [];
     const notifications: NotificationLog[] = Array.isArray(parsed.notifications) ? parsed.notifications : [];
     // STB Academy no longer stores standalone catalogue entries. Clear any legacy records on migration.
     const catalogue: CatalogueEntry[] = [];
@@ -592,7 +564,6 @@ class Database {
     const presavePages: SmartPreSavePage[] = Array.isArray(parsed.presavePages) ? parsed.presavePages : [];
     const emailCampaigns: EmailCampaign[] = Array.isArray(parsed.emailCampaigns) ? parsed.emailCampaigns : [];
     const vevoApplications: VevoApplication[] = Array.isArray(parsed.vevoApplications) ? parsed.vevoApplications : [];
-    const videoSubmissions: VideoSubmission[] = Array.isArray(parsed.videoSubmissions) ? parsed.videoSubmissions : [];
     const supportMessages: SupportMessage[] = Array.isArray(parsed.supportMessages) ? parsed.supportMessages : [];
     const siteSettings = parsed.siteSettings && typeof parsed.siteSettings === 'object' ? parsed.siteSettings : { logoUrl: '', socialLinks: [] };
 
@@ -668,14 +639,12 @@ class Database {
       users,
       releases,
       enquiries,
-      oacRequests,
       notifications,
       catalogue,
       withdrawals,
       presavePages,
       emailCampaigns,
       vevoApplications,
-      videoSubmissions,
       supportMessages,
       siteSettings: { logoUrl: typeof siteSettings.logoUrl === 'string' ? siteSettings.logoUrl : '', socialLinks: Array.isArray(siteSettings.socialLinks) ? siteSettings.socialLinks.filter((link:any)=>!String(link?.url||'').toLowerCase().includes('slacwave') && !String(link?.platform||'').toLowerCase().includes('slacwave')) : [] },
     };
@@ -1095,7 +1064,6 @@ class Database {
         data.releases = data.releases.filter(r => r.userId !== id);
         data.takedownRequests = (data.takedownRequests || []).filter(t => !ownedReleaseIds.includes(t.releaseId));
         data.presavePages = (data.presavePages || []).filter(page => !ownedReleaseIds.includes(page.releaseId));
-        data.videoSubmissions = (data.videoSubmissions || []).filter(v => v.userId !== id);
         data.withdrawals = (data.withdrawals || []).filter(w => w.userId !== id);
         data.supportMessages = (data.supportMessages || []).filter(m => m.userId !== id);
         data.notifications = (data.notifications || []).filter(n => n.recipientEmail !== target?.email);
@@ -1181,10 +1149,7 @@ class Database {
       const catalogueEarnings = owner?.role === 'admin' ? 0 : (data.catalogue || [])
         .filter(entry => entry.userId === withdrawal.userId && !entry.releaseId)
         .reduce((sum, entry) => sum + Math.max(0, Number(entry.royaltyAmount || 0)), 0);
-      const videoEarnings = owner?.role === 'admin' ? 0 : (data.videoSubmissions || [])
-        .filter(video => video.userId === withdrawal.userId && ['Delivered','In Distribution'].includes(video.status))
-        .reduce((sum, video) => sum + Math.max(0, Number(video.royaltyAmount || 0)), 0);
-      const totalEarnings = releaseEarnings + catalogueEarnings + videoEarnings;
+      const totalEarnings = releaseEarnings + catalogueEarnings;
       const reserved = data.withdrawals
         .filter(w => w.userId === withdrawal.userId && w.status === 'pending')
         .reduce((sum, w) => sum + Number(w.amount || 0), 0);
@@ -1247,36 +1212,7 @@ class Database {
     });
   }
 
-  // ====================================================
-  // YOUTUBE OFFICIAL ARTIST CHANNEL REQUESTS
-  // ====================================================
-  getOacRequests(): OacRequest[] {
-    return this.getAuthoritativeData().oacRequests || [];
-  }
 
-  getOacRequestsByUserId(userId: string): OacRequest[] {
-    return this.getOacRequests().filter(request => request.userId === userId);
-  }
-
-  createOacRequest(request: OacRequest): OacRequest {
-    return this.mutate(data => {
-      data.oacRequests = Array.isArray(data.oacRequests) ? data.oacRequests : [];
-      data.oacRequests.unshift(request);
-      return request;
-    });
-  }
-
-  updateOacRequest(id: string, updates: Partial<OacRequest>): OacRequest | undefined {
-    return this.mutate(data => {
-      const request = (data.oacRequests || []).find(item => item.id === id);
-      if (!request) return undefined;
-      Object.assign(request, updates);
-      return request;
-    });
-  }
-
-  // ====================================================
-  // NOTIFICATION OPERATIONS
   // ====================================================
   getNotifications(): NotificationLog[] {
     return this.getAuthoritativeData().notifications;
@@ -1410,12 +1346,11 @@ class Database {
     usersAdded: number;
     releasesAdded: number;
     enquiriesAdded: number;
-    oacRequestsAdded: number;
     notificationsAdded: number;
     catalogueAdded: number;
   } {
     return this.mutate((data) => {
-      const result = { usersAdded: 0, releasesAdded: 0, enquiriesAdded: 0, oacRequestsAdded: 0, notificationsAdded: 0, catalogueAdded: 0 };
+      const result = { usersAdded: 0, releasesAdded: 0, enquiriesAdded: 0, notificationsAdded: 0, catalogueAdded: 0 };
       const addUnique = <T extends { id: string }>(target: T[], incoming: unknown, counter: keyof typeof result) => {
         if (!Array.isArray(incoming)) return;
         for (const item of incoming as T[]) {
@@ -1430,7 +1365,6 @@ class Database {
       addUnique(data.users, snapshot.users, 'usersAdded');
       addUnique(data.releases, snapshot.releases, 'releasesAdded');
       addUnique(data.enquiries, snapshot.enquiries, 'enquiriesAdded');
-      addUnique(data.oacRequests, snapshot.oacRequests, 'oacRequestsAdded');
       addUnique(data.notifications, snapshot.notifications, 'notificationsAdded');
       addUnique(data.catalogue, snapshot.catalogue, 'catalogueAdded');
       if (Array.isArray(snapshot.presavePages)) {
@@ -1454,11 +1388,6 @@ class Database {
   updateVevoApplication(id: string, updates: Partial<VevoApplication>): VevoApplication | undefined {
     return this.mutate(data => { const item = (data.vevoApplications || []).find(a => a.id === id); if (!item) return undefined; Object.assign(item, updates); return item; });
   }
-  getVideoSubmissions(): VideoSubmission[] { return this.getAuthoritativeData().videoSubmissions || []; }
-  getVideoSubmissionsForUser(userId: string): VideoSubmission[] { return this.getVideoSubmissions().filter(v => v.userId === userId); }
-  createVideoSubmission(item: VideoSubmission): VideoSubmission { return this.mutate(data => { if (!Array.isArray(data.videoSubmissions)) data.videoSubmissions = []; data.videoSubmissions.unshift(item); return item; }); }
-  updateVideoSubmission(id: string, updates: Partial<VideoSubmission>): VideoSubmission | undefined { return this.mutate(data => { const item = (data.videoSubmissions || []).find(v => v.id === id); if (!item) return undefined; Object.assign(item, updates); return item; }); }
-  deleteVideoSubmission(id: string): boolean { return this.mutate(data => { const before = (data.videoSubmissions || []).length; data.videoSubmissions = (data.videoSubmissions || []).filter(v => v.id !== id); return (data.videoSubmissions || []).length !== before; }); }
 
   // Explicit safety block: destructive reset must NEVER be callable
   resetToClean() {
@@ -1493,10 +1422,6 @@ export function canAccessUploadedFile(filename: string, user?: User | null): boo
     return false;
   });
   if (catalogue) return !!user && (user.role === 'admin' || catalogue.userId === user.id);
-
-  const videoSubmission = db.getVideoSubmissions().find(v => v.storedVideoFilename === base || path.basename(v.videoUrl) === base);
-  if (videoSubmission) return !!user && (user.role === 'admin' || videoSubmission.userId === user.id);
-
   // Authenticated user can access freshly uploaded asset before form submit
   return !!user;
 }
