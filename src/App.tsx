@@ -218,6 +218,10 @@ function MainContent() {
           onOpenSharePage={handleOpenShare}
           isAdmin={false}
           allowClientActions={!isImpersonating}
+          onStatusUpdated={(updated) => {
+            setSelectedRelease(updated);
+            window.dispatchEvent(new CustomEvent('stbacademy:release-status-updated', { detail: updated }));
+          }}
         />
 
         {/* Notification Center */}
