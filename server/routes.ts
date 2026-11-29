@@ -210,7 +210,7 @@ function isOwnedUploadedAsset(userId: string, folder: 'audio' | 'artwork', store
 }
 
 function activeClientOnly(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  if (req.user?.role === 'client' && req.user.status === 'disabled') {
+  if (req.user?.role === 'client' && req.user.status === 'disabled' && !req.impersonatedBy) {
     return res.status(403).json({
       error: req.user.disabledReason
         ? `Your STB Academy account is currently banned / terminated. Reason: ${req.user.disabledReason}`
@@ -1221,7 +1221,6 @@ apiRouter.get('/releases/:id', authMiddleware, (req: AuthenticatedRequest, res: 
 });
 
 apiRouter.patch('/releases/:id/client-edit', authMiddleware, activeClientOnly, (req: AuthenticatedRequest, res: Response) => {
-  if (req.impersonatedBy) return res.status(403).json({ error: 'Client submissions can only be edited by the signed-in artist.' });
   const existing = db.findReleaseById(req.params.id);
   if (!existing || existing.userId !== req.user!.id || req.user!.role !== 'client') return res.status(404).json({ error: 'Release submission not found.' });
   const withinWindow = Date.now() - new Date(existing.submittedAt).getTime() <= 24 * 60 * 60 * 1000;
@@ -2179,7 +2178,7 @@ apiRouter.post('/admin/clients/:id/password', authMiddleware, adminOnly, (_req: 
 });
 
 // Admin: Access client account without client password (support & management)
-apiRouter.post('/admin/clients/:id/access-session', authMiddleware, adminOnly, (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/admin/clients/:id/access-session', authMiddleware, superAdminOnly, (req: AuthenticatedRequest, res: Response) => {
   const targetId = req.params.id;
   const targetClient = db.findUserById(targetId);
   if (!targetClient) {

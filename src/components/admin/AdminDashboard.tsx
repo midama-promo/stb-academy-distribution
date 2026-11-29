@@ -1069,7 +1069,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 <Sliders className="w-3 h-3" />
                                 Edit
                               </button>}
-                              <button
+                              {isSuperAdmin && <button
                                 type="button"
                                 onClick={() => handleAccessClientAccount(c)}
                                 disabled={accessingClientId === c.id}
@@ -1081,8 +1081,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 ) : (
                                   <Eye className="w-3 h-3" />
                                 )}
-                                <span>Access Client Account</span>
-                              </button>
+                                <span>Open Client Dashboard</span>
+                              </button>}
 
                               {isSuperAdmin && <button
                                 onClick={() => handleToggleClientStatus(c)}

@@ -48,7 +48,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   onGoHome,
 }) => {
   const { user, logout, isImpersonating, exitClientAccount, refreshUser } = useAuth();
-  const isAccountRestricted = user?.status === 'disabled';
+  const isAccountRestricted = user?.status === 'disabled' && !isImpersonating;
   const [releases, setReleases] = useState<Release[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -333,7 +333,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         </div>
 
 
-        {!isImpersonating && <div id="stb-audio-submissions"><AudioSubmissions onSubmitted={() => void fetchReleases(false)} /></div>}
+        {!isAccountRestricted && <div id="stb-audio-submissions"><AudioSubmissions onSubmitted={() => void fetchReleases(false)} /></div>}
         {!isAccountRestricted && !isImpersonating && <div className="mb-8"><SupportChat /></div>}
 
 

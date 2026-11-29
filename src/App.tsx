@@ -217,7 +217,7 @@ function MainContent() {
           onClose={() => setSelectedRelease(null)}
           onOpenSharePage={handleOpenShare}
           isAdmin={false}
-          allowClientActions={!isImpersonating}
+          allowClientActions={true}
           onStatusUpdated={(updated) => {
             setSelectedRelease(updated);
             window.dispatchEvent(new CustomEvent('stbacademy:release-status-updated', { detail: updated }));
