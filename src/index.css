@@ -303,8 +303,8 @@ option { color:#fff; background:#111113; }
 /* Pointer-following glass lens and water-ring ripples. */
 .premium-cursor-orb { position:fixed; z-index:9998; left:0; top:0; width:54px; height:54px; border:1px solid rgba(255,255,255,.48); border-radius:50%; pointer-events:none; opacity:0; transform:translate3d(calc(var(--cursor-x, -100px) - 50%),calc(var(--cursor-y, -100px) - 50%),0); background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.16),rgba(255,255,255,.025) 58%,transparent 72%); box-shadow:0 0 22px rgba(249,115,22,.12),inset 0 0 14px rgba(255,255,255,.12); backdrop-filter:blur(2px); transition:opacity .2s,width .22s,height .22s; }
 .premium-cursor-orb.is-visible { opacity:.78; }
-.premium-touch-wave { position:fixed; z-index:9997; width:14px; height:14px; border:1px solid rgba(255,255,255,.75); border-radius:50%; pointer-events:none; transform:translate(-50%,-50%); animation:premium-water-wave .8s cubic-bezier(.12,.65,.25,1) forwards; box-shadow:0 0 18px rgba(249,115,22,.28); }
-@keyframes premium-water-wave { 0%{width:8px;height:8px;opacity:.85;filter:blur(0)} 70%{opacity:.45} 100%{width:100px;height:100px;opacity:0;filter:blur(2px)} }
+.premium-touch-wave { position:fixed; z-index:9997; width:14px; height:14px; border:1px solid rgba(255,255,255,.75); border-radius:50%; pointer-events:none; transform:translate(-50%,-50%); animation:premium-water-wave .42s ease-out forwards; box-shadow:0 0 18px rgba(249,115,22,.28); }
+@keyframes premium-water-wave { 0%{width:8px;height:8px;opacity:.65} 100%{width:42px;height:42px;opacity:0} }
 /* Randomized action micro-interactions, selected on each click. */
 @keyframes premium-flip { 0%{transform:perspective(600px) rotateY(0)} 45%{transform:perspective(600px) rotateY(18deg) scale(1.04)} 100%{transform:perspective(600px) rotateY(0)} }
 @keyframes premium-mix { 0%{transform:translate(0) rotate(0)} 25%{transform:translate(2px,-3px) rotate(2deg)} 55%{transform:translate(-2px,2px) rotate(-2deg)} 100%{transform:translate(0) rotate(0)} }
@@ -350,7 +350,6 @@ html,body,#root { font-family:'Manrope',system-ui,sans-serif !important; }
 body { background:radial-gradient(ellipse at 14% 0%,rgba(249,115,22,.17),transparent 38%),radial-gradient(ellipse at 88% 22%,rgba(255,255,255,.075),transparent 34%),linear-gradient(145deg,#050505 0%,#151518 48%,#080808 100%) !important; color:#fafafa !important; }
 :where(h1,h2,h3,h4,h5,h6,button,.stbacademy-wordmark strong) { font-family:'Space Grotesk','Manrope',sans-serif !important; font-weight:800 !important; letter-spacing:-.035em; }
 :where(p,span,label,input,select,textarea,li) { font-family:'Manrope',system-ui,sans-serif; }
-.premium-fluid-canvas { position:fixed; inset:0; width:100%; height:100%; z-index:9996; pointer-events:none; opacity:.9; mix-blend-mode:screen; }
 .premium-cursor-orb { z-index:9999 !important; width:68px !important; height:68px !important; border:1px solid rgba(255,255,255,.65) !important; background:radial-gradient(circle at 32% 25%,rgba(255,255,255,.22),rgba(249,115,22,.045) 48%,rgba(255,255,255,.015) 72%) !important; box-shadow:inset 0 2px 12px rgba(255,255,255,.2),0 0 32px rgba(249,115,22,.19) !important; }
 .premium-page-enter { animation:premium-page-arrive .78s cubic-bezier(.16,1,.3,1) both; }
 .premium-overlay-enter { transform-origin:50% 45%; animation:premium-overlay-arrive .48s cubic-bezier(.16,1,.3,1) both; }
