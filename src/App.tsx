@@ -43,6 +43,43 @@ function ThemeControl() {
 function PremiumInteractionFX() {
   useEffect(() => {
     const root = document.body;
+    // Full-viewport fluid canvas: pointer velocity creates overlapping refractive
+    // wave fronts across every route, modal and dashboard (not just the cursor).
+    const canvas = document.createElement('canvas');
+    canvas.className = 'premium-fluid-canvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    root.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    let width = 0, height = 0, dpr = Math.min(window.devicePixelRatio || 1, 1.7);
+    let waves: Array<{x:number;y:number;r:number;life:number;strength:number;vx:number;vy:number}> = [];
+    const resize = () => { width = window.innerWidth; height = window.innerHeight; dpr = Math.min(window.devicePixelRatio || 1, 1.7); canvas.width = Math.round(width*dpr); canvas.height = Math.round(height*dpr); canvas.style.width = `${width}px`; canvas.style.height = `${height}px`; ctx?.setTransform(dpr,0,0,dpr,0,0); };
+    resize(); window.addEventListener('resize', resize);
+    let previousX = -1, previousY = -1, lastTrail = 0;
+    const fluidMove = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      const x=event.clientX,y=event.clientY, dx=previousX<0?0:x-previousX, dy=previousY<0?0:y-previousY;
+      const speed=Math.min(1,Math.hypot(dx,dy)/34);
+      if (performance.now()-lastTrail>22 && Math.hypot(dx,dy)>3) {
+        waves.push({x,y,r:8,life:1,strength:.25+speed*.75,vx:dx*.08,vy:dy*.08});
+        if (speed>.55) waves.push({x:x-dx*.22,y:y-dy*.22,r:5,life:.8,strength:speed*.45,vx:dx*.04,vy:dy*.04});
+        if(waves.length>42) waves.splice(0,waves.length-42); lastTrail=performance.now();
+      }
+      previousX=x;previousY=y;
+    };
+    let frame=0;
+    const drawFluid=()=>{
+      if(!ctx){return;} ctx.clearRect(0,0,width,height);
+      waves=waves.filter(w=>w.life>.025);
+      for(const w of waves){
+        w.r+=1.45+w.strength*2.2; w.life*=.972; w.x+=w.vx;w.y+=w.vy;w.vx*=.985;w.vy*=.985;
+        const alpha=w.life*w.strength;
+        ctx.save(); ctx.globalCompositeOperation='screen';
+        ctx.beginPath();ctx.arc(w.x,w.y,w.r,0,Math.PI*2);ctx.strokeStyle=`rgba(245,245,255,${alpha*.24})`;ctx.lineWidth=1.2+alpha*1.8;ctx.shadowBlur=18*alpha;ctx.shadowColor='rgba(249,115,22,.55)';ctx.stroke();
+        ctx.beginPath();ctx.arc(w.x-2,w.y-2,Math.max(1,w.r-3),Math.PI*1.05,Math.PI*1.85);ctx.strokeStyle=`rgba(255,255,255,${alpha*.34})`;ctx.lineWidth=1;ctx.stroke();
+        ctx.restore();
+      }
+      frame=requestAnimationFrame(drawFluid);
+    }; frame=requestAnimationFrame(drawFluid);
     const cursor = document.createElement('div');
     cursor.className = 'premium-cursor-orb';
     cursor.setAttribute('aria-hidden', 'true');
@@ -76,9 +113,10 @@ function PremiumInteractionFX() {
     };
     const leave = () => cursor.classList.remove('is-visible');
     window.addEventListener('pointermove', move, { passive: true });
+    window.addEventListener('pointermove', fluidMove, { passive: true });
     window.addEventListener('pointerdown', down, { passive: true });
     document.addEventListener('pointerleave', leave);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('pointermove', move); window.removeEventListener('pointerdown', down); document.removeEventListener('pointerleave', leave); cursor.remove(); };
+    return () => { cancelAnimationFrame(raf); cancelAnimationFrame(frame); window.removeEventListener('resize', resize); window.removeEventListener('pointermove', fluidMove); canvas.remove(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerdown', down); document.removeEventListener('pointerleave', leave); cursor.remove(); };
   }, []);
   return null;
 }
@@ -101,7 +139,18 @@ function MotionSystem() {
       if (entry.isIntersecting) { entry.target.classList.add('ma-motion-visible'); observer.unobserve(entry.target); }
     }), { threshold: 0.08, rootMargin: '0px 0px -25px 0px' });
     reveal();
-    const mutation = new MutationObserver(() => reveal());
+    const mutation = new MutationObserver(records => {
+      reveal();
+      records.forEach(record => record.addedNodes.forEach(node => {
+        if (!(node instanceof HTMLElement)) return;
+        const candidates = [node, ...Array.from(node.querySelectorAll<HTMLElement>('[role=dialog], [role=menu], [role=listbox], .fixed.inset-0, [data-state=open]'))];
+        candidates.forEach(el => {
+          if (el.matches('.premium-fluid-canvas,.premium-cursor-orb,.premium-touch-wave')) return;
+          if (el.matches('[role=dialog],.fixed.inset-0,[data-state=open]')) el.classList.add('premium-overlay-enter');
+          else if (el.parentElement === document.getElementById('root')) el.classList.add('premium-page-enter');
+        });
+      }));
+    });
     mutation.observe(document.getElementById('root') || document.body, { childList: true, subtree: true });
     return () => { observer.disconnect(); mutation.disconnect(); };
   }, []);
