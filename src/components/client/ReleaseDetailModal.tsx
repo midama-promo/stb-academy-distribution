@@ -104,6 +104,8 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
       case 'Approved':
       case 'Review Passed':
         return 'text-orange-400 bg-orange-950/40 border-orange-800/80';
+      case 'Ingested':
+        return 'text-violet-300 bg-violet-950/40 border-violet-800/80';
       case 'Delivered':
         return 'text-cyan-300 bg-cyan-950/40 border-cyan-800/80';
       case 'Completed':
@@ -139,7 +141,7 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
   };
 
   // ADMIN ACTION: UPDATE WORKFLOW MILESTONE
-  const handleWorkflowStatus = async (status: 'Delivered' | 'In Distribution' | 'Rejected') => {
+  const handleWorkflowStatus = async (status: 'Delivered' | 'In Distribution' | 'Ingested' | 'Rejected') => {
     try {
       setActionLoading(true);
       setStatusMessage(null);
@@ -664,7 +666,7 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
               )}
 
               {/* Final distribution controls are exclusively super-admin actions. */}
-              {isSuperAdmin && <div className="rounded-xl border border-orange-800/50 bg-orange-950/10 p-3 space-y-3"><p className="text-[10px] font-bold uppercase tracking-wider text-orange-300">Distribution controls</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-3"><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('Delivered')} className="rounded-lg bg-orange-600 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-40">Mark Delivered</button><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('In Distribution')} className="rounded-lg border border-orange-700 px-3 py-2.5 text-xs font-bold text-orange-200 disabled:opacity-40">In Distribution</button><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('Rejected')} className="rounded-lg border border-red-800 bg-red-950/30 px-3 py-2.5 text-xs font-bold text-red-300 disabled:opacity-40">Final Rejected</button></div><p className="text-[10px] text-neutral-500">Only the super administrator can assign final delivery states or attach pre-save links.</p></div>}
+              {isSuperAdmin && <div className="rounded-xl border border-orange-800/50 bg-orange-950/10 p-3 space-y-3"><p className="text-[10px] font-bold uppercase tracking-wider text-orange-300">Distribution controls</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:grid-cols-4"><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('Ingested')} className="rounded-lg border border-violet-700 px-3 py-2.5 text-xs font-bold text-violet-200 disabled:opacity-40">Ingested</button><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('Delivered')} className="rounded-lg bg-orange-600 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-40">Mark Delivered</button><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('In Distribution')} className="rounded-lg border border-orange-700 px-3 py-2.5 text-xs font-bold text-orange-200 disabled:opacity-40">In Distribution</button><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('Rejected')} className="rounded-lg border border-red-800 bg-red-950/30 px-3 py-2.5 text-xs font-bold text-red-300 disabled:opacity-40">Final Rejected</button></div><p className="text-[10px] text-neutral-500">Only the super administrator can assign final delivery states or attach pre-save links.</p></div>}
 
               {/* Primary Decision Action Buttons */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

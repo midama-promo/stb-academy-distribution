@@ -35,7 +35,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { Release, User, Enquiry, AdminStats, ReleaseStatus, WithdrawalRequest } from '../../types';
+import { Release, User, Enquiry, AdminStats, ReleaseStatus, WithdrawalRequest, ArtistCredit } from '../../types';
 import { api } from '../../services/api';
 import { Logo } from '../common/Logo';
 
@@ -67,10 +67,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [siteLogoUploading, setSiteLogoUploading] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   
-  const [activeTab, setActiveTab] = useState<'releases' | 'clients' | 'campaigns' | 'enquiries' | 'messages' | 'royalties' | 'settings'>('releases');
+  const [activeTab, setActiveTab] = useState<'releases' | 'clients' | 'artists' | 'campaigns' | 'enquiries' | 'messages' | 'royalties' | 'settings'>('releases');
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [releases, setReleases] = useState<Release[]>([]);
   const [clients, setClients] = useState<User[]>([]);
+  const [artistProfileInputs, setArtistProfileInputs] = useState<Record<string, { spotify: string; apple: string }>>({});
+  const [savingArtistProfile, setSavingArtistProfile] = useState<string | null>(null);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [backupBusy, setBackupBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -444,6 +446,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       case 'Approved':
       case 'Review Passed':
         return 'text-orange-400 bg-orange-950/40 border-orange-800/80';
+      case 'Ingested':
+        return 'text-violet-300 bg-violet-950/40 border-violet-800/80';
       case 'Delivered':
         return 'text-cyan-300 bg-cyan-950/40 border-cyan-800/80';
       case 'Completed':
@@ -629,6 +633,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <span>Clients & Artists ({clients.length})</span>
           </button>
 
+          {isSuperAdmin && <button
+            onClick={() => setActiveTab('artists')}
+            className={`pb-3 border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'artists' ? 'border-orange-600 text-white font-bold' : 'border-transparent text-neutral-400 hover:text-white'}`}
+          >
+            <Disc className="w-4 h-4 text-orange-500" />
+            <span>Artist Profiles</span>
+          </button>}
+
           <button
             style={{ display: isSuperAdmin ? undefined : 'none' }} onClick={() => setActiveTab('campaigns')}
             className={`pb-3 border-b-2 transition-colors flex items-center gap-2 ${
@@ -769,7 +781,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span className="text-xs text-neutral-400 font-mono flex items-center gap-1 shrink-0">
                   <Filter className="w-3.5 h-3.5" /> Status:
                 </span>
-                {['All', 'Pending Review', 'Approved', 'Delivered', 'In Distribution', 'Rejected', 'Corrections Required', 'Takedown Requested', 'Takedown Processing', 'Takedown Completed', 'Denied'].map((st) => (
+                {['All', 'Pending Review', 'Approved', 'Ingested', 'Delivered', 'In Distribution', 'Rejected', 'Corrections Required', 'Takedown Requested', 'Takedown Processing', 'Takedown Completed', 'Denied'].map((st) => (
                   <button
                     key={st}
                     onClick={() => setStatusFilter(st)}
@@ -1104,6 +1116,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             )}
 
+          </div>
+        )}
+
+        {/* SUPER ADMIN: ARTIST PROFILE MANAGEMENT */}
+        {isSuperAdmin && activeTab === 'artists' && (
+          <div className="space-y-4">
+            <div><h3 className="text-base font-bold text-white">Artist Profile Management</h3><p className="mt-1 text-xs text-neutral-400">Manage Spotify and Apple Music artist pages created after release submissions. Saving links also updates matching release metadata.</p></div>
+            {clients.flatMap(client => (client.artistLibrary || []).map((artist: ArtistCredit) => ({ client, artist, key: `${client.id}:${artist.name.toLowerCase()}` }))).length === 0 ? <div className="rounded-xl border border-dashed border-neutral-800 p-8 text-center text-xs text-neutral-500">No artist profiles have been created from submissions yet.</div> :
+              <div className="space-y-3">{clients.flatMap(client => (client.artistLibrary || []).map((artist: ArtistCredit) => ({ client, artist, key: `${client.id}:${artist.name.toLowerCase()}` }))).map(({client, artist, key}) => {
+                const values = artistProfileInputs[key] || { spotify: artist.spotifyProfileUrl || '', apple: artist.appleMusicProfileUrl || '' };
+                return <div key={key} className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2"><div><h4 className="text-sm font-bold text-white">{artist.name}</h4><p className="mt-1 text-[10px] text-neutral-500">{artist.role === 'featured' ? 'Featured artist' : 'Primary artist'} · {client.artistName || client.name} · {client.email}</p></div><div className="flex gap-2 text-[10px]">{artist.spotifyProfileCreateRequested && <span className="rounded-full border border-amber-800 bg-amber-950/30 px-2 py-1 text-amber-300">Spotify requested</span>}{artist.appleMusicProfileCreateRequested && <span className="rounded-full border border-amber-800 bg-amber-950/30 px-2 py-1 text-amber-300">Apple requested</span>}</div></div>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2"><label className="text-[10px] text-neutral-400">Spotify artist profile URL<input value={values.spotify} onChange={e=>setArtistProfileInputs(prev=>({...prev,[key]:{...values,spotify:e.target.value}}))} placeholder="https://open.spotify.com/artist/..." className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-white" /></label><label className="text-[10px] text-neutral-400">Apple Music artist profile URL<input value={values.apple} onChange={e=>setArtistProfileInputs(prev=>({...prev,[key]:{...values,apple:e.target.value}}))} placeholder="https://music.apple.com/artist/..." className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-white" /></label></div>
+                  <div className="mt-3 flex justify-end"><button type="button" disabled={savingArtistProfile===key} onClick={async()=>{try{setSavingArtistProfile(key);const result=await api.updateAdminArtistProfile(client.id,{name:artist.name,role:artist.role==='featured'?'featured':'primary',spotifyProfileUrl:values.spotify,appleMusicProfileUrl:values.apple});setClients(prev=>prev.map(c=>c.id===client.id?{...c,artistLibrary:result.artists}:c));alert(`Profile links saved for ${artist.name}.`);}catch(err:any){alert(err.message||'Could not save artist profile links.');}finally{setSavingArtistProfile(null);}}} className="rounded-lg bg-orange-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{savingArtistProfile===key?'Saving...':'Save artist profiles'}</button></div>
+                </div>;
+              })}</div>}
           </div>
         )}
 

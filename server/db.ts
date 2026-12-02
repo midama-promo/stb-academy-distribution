@@ -85,6 +85,7 @@ export type ReleaseStatus =
   | 'Delivered'
   | 'Completed'
   | 'In Distribution'
+  | 'Ingested'
   | 'Rejected'
   | 'Denied'
   | 'Corrections Required'
@@ -1035,8 +1036,8 @@ class Database {
           id: existing?.id || String(raw.id || `artist_${crypto.randomUUID()}`),
           name,
           role: raw.role === 'featured' ? 'featured' : raw.role === 'primary' ? 'primary' : existing?.role,
-          spotifyProfileUrl: raw.spotifyProfileUrl !== undefined ? String(raw.spotifyProfileUrl || '').trim().slice(0, 500) || undefined : existing?.spotifyProfileUrl,
-          appleMusicProfileUrl: raw.appleMusicProfileUrl !== undefined ? String(raw.appleMusicProfileUrl || '').trim().slice(0, 500) || undefined : existing?.appleMusicProfileUrl,
+          spotifyProfileUrl: raw.spotifyProfileCreateRequested ? undefined : raw.spotifyProfileUrl !== undefined ? String(raw.spotifyProfileUrl || '').trim().slice(0, 500) || undefined : existing?.spotifyProfileUrl,
+          appleMusicProfileUrl: raw.appleMusicProfileCreateRequested ? undefined : raw.appleMusicProfileUrl !== undefined ? String(raw.appleMusicProfileUrl || '').trim().slice(0, 500) || undefined : existing?.appleMusicProfileUrl,
           spotifyProfileCreateRequested: raw.spotifyProfileCreateRequested !== undefined ? !!raw.spotifyProfileCreateRequested : existing?.spotifyProfileCreateRequested,
           appleMusicProfileCreateRequested: raw.appleMusicProfileCreateRequested !== undefined ? !!raw.appleMusicProfileCreateRequested : existing?.appleMusicProfileCreateRequested,
           socialMediaLinks: Array.isArray(raw.socialMediaLinks)

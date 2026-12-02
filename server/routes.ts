@@ -1336,8 +1336,8 @@ apiRouter.post('/artists', authMiddleware, activeClientOnly, (req: Authenticated
   const incoming: Partial<ArtistCredit> = {
     name,
     role: req.body?.role === 'featured' ? 'featured' : req.body?.role === 'primary' ? 'primary' : undefined,
-    spotifyProfileUrl: spotifyProfileUrl || undefined,
-    appleMusicProfileUrl: appleMusicProfileUrl || undefined,
+    spotifyProfileUrl: req.body?.spotifyProfileCreateRequested ? '' : spotifyProfileUrl || undefined,
+    appleMusicProfileUrl: req.body?.appleMusicProfileCreateRequested ? '' : appleMusicProfileUrl || undefined,
     spotifyProfileCreateRequested: req.body?.spotifyProfileCreateRequested,
     appleMusicProfileCreateRequested: req.body?.appleMusicProfileCreateRequested,
     socialMediaLinks: Array.isArray(req.body?.socialMediaLinks) ? req.body.socialMediaLinks : undefined,
@@ -1439,7 +1439,7 @@ apiRouter.post('/releases', authMiddleware, activeClientOnly, async (req: Authen
       fileSize: Number(t.fileSize) || 0, explicit: releaseType === 'Single' ? !!body.explicit : !!t.explicit,
       ...(releaseType !== 'Single' ? {
         primaryArtists: cleanList(t.primaryArtists), featuredArtists: cleanList(t.featuredArtists),
-        artistProfiles: Array.isArray(t.artistProfiles) ? t.artistProfiles.slice(0,60).map((profile:any)=>({name:String(profile?.name||'').trim().slice(0,180),role:profile?.role==='featured'?'featured':'primary',spotifyProfileUrl:String(profile?.spotifyProfileUrl||'').trim().slice(0,1000)||undefined,appleMusicProfileUrl:String(profile?.appleMusicProfileUrl||'').trim().slice(0,1000)||undefined,spotifyProfileCreateRequested:!!profile?.spotifyProfileCreateRequested,appleMusicProfileCreateRequested:!!profile?.appleMusicProfileCreateRequested,socialMediaLinks:Array.isArray(profile?.socialMediaLinks)?profile.socialMediaLinks.map((x:any)=>String(x||'').trim().slice(0,1000)).filter(Boolean).slice(0,3):[]})).filter((profile:any)=>profile.name) : [],
+        artistProfiles: Array.isArray(t.artistProfiles) ? t.artistProfiles.slice(0,60).map((profile:any)=>({name:String(profile?.name||'').trim().slice(0,180),role:profile?.role==='featured'?'featured':'primary',spotifyProfileUrl:profile?.spotifyProfileCreateRequested?undefined:(String(profile?.spotifyProfileUrl||'').trim().slice(0,1000)||undefined),appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?undefined:(String(profile?.appleMusicProfileUrl||'').trim().slice(0,1000)||undefined),spotifyProfileCreateRequested:!!profile?.spotifyProfileCreateRequested,appleMusicProfileCreateRequested:!!profile?.appleMusicProfileCreateRequested,socialMediaLinks:Array.isArray(profile?.socialMediaLinks)?profile.socialMediaLinks.map((x:any)=>String(x||'').trim().slice(0,1000)).filter(Boolean).slice(0,3):[]})).filter((profile:any)=>profile.name) : [],
         genre: String(t.genre || '').trim().slice(0,100), subGenre: String(t.subGenre || '').trim().slice(0,100),
         language: String(t.language || '').trim().slice(0,80), lyricsLanguage: String(t.lyricsLanguage || '').trim().slice(0,80),
         countryOfRecording: String(t.countryOfRecording || '').trim().slice(0,100),
@@ -1477,7 +1477,7 @@ apiRouter.post('/releases', authMiddleware, activeClientOnly, async (req: Authen
     cLine: String(body.cLine || '').trim().slice(0,180) || undefined, pLine: String(body.pLine || '').trim().slice(0,180) || undefined,
     artworkUrl, artworkFilename: String(body.artworkFilename || 'cover-art.jpg'), storedArtworkFilename: artworkStoredFilename,
     artworkDimensions: body.artworkDimensions && Number.isFinite(Number(body.artworkDimensions.width)) ? { width: Number(body.artworkDimensions.width), height: Number(body.artworkDimensions.height) } : undefined,
-    tracks, audioMasterPending, primaryArtistProfiles: Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles : [], featuredArtistProfiles: Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles : [], artistProfiles: [...(Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles : []), ...(Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles : [])], clientNotes: String(body.clientNotes || '').trim().slice(0,3000) || undefined, status: 'Pending Review', allowPublicShare: false, submittedAt: now, updatedAt: now,
+    tracks, audioMasterPending, primaryArtistProfiles: (Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles : []).map((profile:any)=>({...profile,spotifyProfileUrl:profile?.spotifyProfileCreateRequested?'':profile?.spotifyProfileUrl,appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?'':profile?.appleMusicProfileUrl})), featuredArtistProfiles: (Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles : []).map((profile:any)=>({...profile,spotifyProfileUrl:profile?.spotifyProfileCreateRequested?'':profile?.spotifyProfileUrl,appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?'':profile?.appleMusicProfileUrl})), artistProfiles: [...(Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles : []), ...(Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles : [])].map((profile:any)=>({...profile,spotifyProfileUrl:profile?.spotifyProfileCreateRequested?'':profile?.spotifyProfileUrl,appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?'':profile?.appleMusicProfileUrl})), clientNotes: String(body.clientNotes || '').trim().slice(0,3000) || undefined, status: 'Pending Review', allowPublicShare: false, submittedAt: now, updatedAt: now,
     statusHistory: [{ status: 'Pending Review', note: 'New STB Academy audio release submitted.', timestamp: now, updatedBy: user.name }], grossRoyaltyAmount: 0, royaltyAmount: 0, labelShareAmount: 0,
   };
   db.createRelease(release);
@@ -1499,8 +1499,8 @@ apiRouter.patch('/releases/:id/workflow-status', authMiddleware, superAdminOnly,
   if (!existing) return res.status(404).json({ error: 'Release not found.' });
 
   const status = req.body?.status;
-  if (!['Delivered', 'In Distribution', 'Rejected'].includes(status)) {
-    return res.status(400).json({ error: 'Choose Delivered, In Distribution or Rejected.' });
+  if (!['Delivered', 'In Distribution', 'Ingested', 'Rejected'].includes(status)) {
+    return res.status(400).json({ error: 'Choose Delivered, In Distribution, Ingested or Rejected.' });
   }
 
   const now = new Date().toISOString();
@@ -1509,7 +1509,7 @@ apiRouter.patch('/releases/:id/workflow-status', authMiddleware, superAdminOnly,
     ...(existing.statusHistory || []),
     {
       status: status as ReleaseStatus,
-      note: note || (status === 'Delivered' ? 'Release delivery has been confirmed.' : status === 'In Distribution' ? 'Release is now in distribution.' : 'Release rejected by super administrator.'),
+      note: note || (status === 'Delivered' ? 'Release delivery has been confirmed.' : status === 'In Distribution' ? 'Release is now in distribution.' : status === 'Ingested' ? 'Release has been ingested.' : 'Release rejected by super administrator.'),
       timestamp: now,
       updatedBy: req.user!.name,
     },
@@ -1985,8 +1985,18 @@ apiRouter.get('/admin/stats', authMiddleware, adminOnly, (_req: AuthenticatedReq
 });
 
 apiRouter.get('/admin/clients', authMiddleware, adminOnly, (_req: AuthenticatedRequest, res: Response) => {
-  const users = db.getUsers().filter(u => u.role === 'client');
   const releases = db.getReleases();
+  // Backfill the artist library from existing release submissions so older artists
+  // also appear in the Super Admin Artist Profile Management section.
+  for (const account of db.getUsers().filter(u => u.role === 'client')) {
+    const legacyProfiles = releases.filter(release => release.userId === account.id).flatMap(release => [
+      ...(release.primaryArtistProfiles || []).map(profile => ({ ...profile, role: 'primary' as const })),
+      ...(release.featuredArtistProfiles || []).map(profile => ({ ...profile, role: 'featured' as const })),
+      ...(release.tracks || []).flatMap(track => track.artistProfiles || []),
+    ]);
+    if (legacyProfiles.length) db.upsertUserArtists(account.id, legacyProfiles);
+  }
+  const users = db.getUsers().filter(u => u.role === 'client');
 
   const clientsWithStats = users.map(u => {
     const clientReleases = releases.filter(r => r.userId === u.id);
@@ -2233,6 +2243,26 @@ apiRouter.patch('/admin/clients/:id', authMiddleware, superAdminOnly, (req: Auth
   const updated = db.updateUser(client.id, updates);
   const { passwordHash, ...safeUser } = updated!;
   res.json({ message: 'Client account updated.', client: safeUser });
+});
+
+// Super-admin artist profile management. Saves links to the artist library and propagates them to matching release metadata.
+apiRouter.patch('/admin/clients/:id/artists', authMiddleware, superAdminOnly, (req: AuthenticatedRequest, res: Response) => {
+  const client = db.findUserById(req.params.id);
+  if (!client || client.role !== 'client') return res.status(404).json({ error: 'Client not found.' });
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ error: 'Artist name is required.' });
+  const spotifyProfileUrl = String(req.body?.spotifyProfileUrl || '').trim();
+  const appleMusicProfileUrl = String(req.body?.appleMusicProfileUrl || '').trim();
+  if (spotifyProfileUrl && !/^https:\/\//i.test(spotifyProfileUrl)) return res.status(400).json({ error: 'Enter a valid Spotify URL.' });
+  if (appleMusicProfileUrl && !/^https:\/\//i.test(appleMusicProfileUrl)) return res.status(400).json({ error: 'Enter a valid Apple Music URL.' });
+  const artists = db.upsertUserArtists(client.id, [{ name, role: req.body?.role === 'featured' ? 'featured' : 'primary', spotifyProfileUrl, appleMusicProfileUrl, spotifyProfileCreateRequested: !spotifyProfileUrl, appleMusicProfileCreateRequested: !appleMusicProfileUrl }]);
+  const releases = db.getReleasesByUserId(client.id);
+  for (const release of releases) {
+    const updateRows = (rows: any[] = []) => rows.map(row => String(row.name || '').trim().toLocaleLowerCase() === name.toLocaleLowerCase() ? { ...row, spotifyProfileUrl: spotifyProfileUrl || undefined, appleMusicProfileUrl: appleMusicProfileUrl || undefined, spotifyProfileCreateRequested: !spotifyProfileUrl, appleMusicProfileCreateRequested: !appleMusicProfileUrl } : row);
+    const tracks = (release.tracks || []).map((track: any) => ({ ...track, artistProfiles: updateRows(track.artistProfiles || []) }));
+    db.updateRelease(release.id, { primaryArtistProfiles: updateRows(release.primaryArtistProfiles || []), featuredArtistProfiles: updateRows(release.featuredArtistProfiles || []), artistProfiles: updateRows(release.artistProfiles || []), tracks });
+  }
+  res.json({ message: 'Artist profile links updated.', artists });
 });
 
 // Admin delete client account

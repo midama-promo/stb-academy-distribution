@@ -3,12 +3,14 @@ import { LogIn, Mail, ArrowRight, Search, Shield, Music, Disc } from 'lucide-rea
 
 interface HeroProps {
   onOpenSignIn: () => void;
+  onOpenSignUp: () => void;
   onOpenContact: () => void;
   onLookupRef: (ref: string) => void;
 }
 
 export const Hero: React.FC<HeroProps> = ({
   onOpenSignIn,
+  onOpenSignUp,
   onOpenContact,
   onLookupRef,
 }) => {
@@ -53,13 +55,13 @@ export const Hero: React.FC<HeroProps> = ({
           </p>
 
           {/* Primary Action Buttons */}
-          <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
+          <div className="flex flex-wrap items-center justify-center gap-4 pt-5">
             <button
-              onClick={onOpenSignIn}
-              className="flex items-center gap-2.5 px-7 py-3.5 bg-orange-600 hover:bg-orange-500 active:scale-98 text-white font-bold text-sm sm:text-base rounded-xl shadow-lg shadow-orange-600/20 transition-all"
+              onClick={onOpenSignUp}
+              className="premium-signup-cta group flex items-center gap-3 px-10 py-5 text-white font-black text-base sm:text-lg rounded-2xl shadow-2xl transition-all"
             >
-              <span>Artist & Label Portal Access</span>
-              <ArrowRight className="w-4 h-4 ml-1" />
+              <span>CREATE YOUR ARTIST ACCOUNT</span>
+              <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
             </button>
 
             <button

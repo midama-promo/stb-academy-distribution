@@ -42,6 +42,7 @@ export type ReleaseStatus =
   | 'Delivered'
   | 'Completed'
   | 'In Distribution'
+  | 'Ingested'
   | 'Rejected'
   | 'Denied'
   | 'Corrections Required'

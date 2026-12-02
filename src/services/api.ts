@@ -241,7 +241,7 @@ class ApiService {
     });
   }
 
-  async updateReleaseWorkflowStatus(id: string, status: 'Delivered' | 'In Distribution' | 'Rejected', note?: string): Promise<{ message: string; release: Release }> {
+  async updateReleaseWorkflowStatus(id: string, status: 'Delivered' | 'In Distribution' | 'Ingested' | 'Rejected', note?: string): Promise<{ message: string; release: Release }> {
     return this.request<{ message: string; release: Release }>(`/api/releases/${id}/workflow-status`, {
       method: 'PATCH',
       body: JSON.stringify({ status, note }),
@@ -458,6 +458,10 @@ async updatePreSaveLinks(id: string, links: Array<{ id?: string; label: string; 
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  }
+
+  async updateAdminArtistProfile(clientId: string, payload: { name: string; role?: 'primary' | 'featured'; spotifyProfileUrl: string; appleMusicProfileUrl: string }): Promise<{ message: string; artists: ArtistCredit[] }> {
+    return this.request(`/api/admin/clients/${clientId}/artists`, { method: 'PATCH', body: JSON.stringify(payload) });
   }
 
   async updateClient(id: string, payload: Partial<User>): Promise<{ message: string; client: User }> {

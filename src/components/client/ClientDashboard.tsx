@@ -196,6 +196,8 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
       case 'Approved':
       case 'Review Passed':
         return 'text-orange-400 bg-orange-950/40 border-orange-800/80';
+      case 'Ingested':
+        return 'text-violet-300 bg-violet-950/40 border-violet-800/80';
       case 'Delivered':
         return 'text-cyan-300 bg-cyan-950/40 border-cyan-800/80';
       case 'Completed':

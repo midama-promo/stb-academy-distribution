@@ -40,6 +40,49 @@ function ThemeControl() {
   </button>;
 }
 
+function PremiumInteractionFX() {
+  useEffect(() => {
+    const root = document.body;
+    const cursor = document.createElement('div');
+    cursor.className = 'premium-cursor-orb';
+    cursor.setAttribute('aria-hidden', 'true');
+    root.appendChild(cursor);
+    let lastX = 0, lastY = 0, raf = 0;
+    const move = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      lastX = event.clientX; lastY = event.clientY;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        cursor.style.setProperty('--cursor-x', `${lastX}px`);
+        cursor.style.setProperty('--cursor-y', `${lastY}px`);
+        cursor.classList.add('is-visible');
+      });
+    };
+    const down = (event: PointerEvent) => {
+      const wave = document.createElement('span');
+      wave.className = 'premium-touch-wave';
+      wave.style.left = `${event.clientX}px`;
+      wave.style.top = `${event.clientY}px`;
+      root.appendChild(wave);
+      wave.addEventListener('animationend', () => wave.remove(), { once: true });
+      const target = event.target instanceof Element ? event.target.closest('button,a,[role="button"],input[type="submit"]') : null;
+      if (target instanceof HTMLElement) {
+        const variants = ['flip', 'mix', 'blur-in', 'blur-out', 'bounce', 'tilt', 'glitch'];
+        const variant = variants[Math.floor(Math.random() * variants.length)];
+        target.classList.remove('premium-action-flip','premium-action-mix','premium-action-blur-in','premium-action-blur-out','premium-action-bounce','premium-action-tilt','premium-action-glitch');
+        target.classList.add(`premium-action-${variant}`);
+        target.addEventListener('animationend', () => target.classList.remove(`premium-action-${variant}`), { once: true });
+      }
+    };
+    const leave = () => cursor.classList.remove('is-visible');
+    window.addEventListener('pointermove', move, { passive: true });
+    window.addEventListener('pointerdown', down, { passive: true });
+    document.addEventListener('pointerleave', leave);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('pointermove', move); window.removeEventListener('pointerdown', down); document.removeEventListener('pointerleave', leave); cursor.remove(); };
+  }, []);
+  return null;
+}
+
 function MotionSystem() {
   useEffect(() => {
     const reveal = () => {
@@ -142,9 +185,9 @@ function MainContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-neutral-950 flex flex-col items-center justify-center text-neutral-400 space-y-4">
-        <div className="w-10 h-10 border-2 border-orange-600 border-t-transparent rounded-full animate-spin" />
-        <span className="text-xs font-mono tracking-wider">INITIALIZING STB ACADEMY - DISTRIBUTION...</span>
+      <div className="premium-loader-screen min-h-screen flex flex-col items-center justify-center space-y-6">
+        <div className="premium-loader" aria-label="Loading"><span/><span/><span/><span/></div>
+        <span className="text-xs font-mono tracking-[.24em] text-neutral-300">INITIALIZING STB ACADEMY · DISTRIBUTION</span>
       </div>
     );
   }
@@ -253,6 +296,7 @@ function MainContent() {
         {/* Hero Section */}
         <Hero
           onOpenSignIn={() => openAuth('signin')}
+          onOpenSignUp={() => openAuth('signup')}
           onOpenContact={() => {
             const el = document.getElementById('contact');
             if (el) el.scrollIntoView({ behavior: 'smooth' });
@@ -318,7 +362,7 @@ function MainContent() {
 function AppRoute() {
   const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
   const reserved = ['', 'index.html', 'favicon.ico', 'robots.txt'];
-  return <><MotionSystem /><ThemeControl /><MainContent /></>;
+  return <><MotionSystem /><PremiumInteractionFX /><ThemeControl /><MainContent /></>;
 }
 
 export default function App() {
