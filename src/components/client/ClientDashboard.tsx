@@ -310,7 +310,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         )}
         
         {/* Artist Profile Header / Welcome Banner */}
-        <div className={`border rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 relative overflow-hidden bg-gradient-to-br from-orange-950/35 via-neutral-900/80 to-neutral-950 border-orange-900/40`}>
+        <div className={`border rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 relative overflow-hidden stb-welcome-banner bg-gradient-to-br from-orange-950/35 via-neutral-900/80 to-neutral-950 border-orange-900/40`}>
           <div className="absolute top-0 right-0 w-80 h-80 bg-orange-600/5 rounded-full blur-3xl pointer-events-none" />
 
           <div className="space-y-2">
@@ -634,7 +634,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
         {/* Integrated Royalty Dashboard */}
         {!isAccountRestricted && <section id="stb-royalty-section" className="space-y-4">
-          <div className="bg-gradient-to-r from-neutral-900/95 via-neutral-900/70 to-neutral-950 border border-neutral-800 rounded-2xl p-6 shadow-xl">
+          <div className="stb-royalty-panel bg-gradient-to-r from-neutral-900/95 via-neutral-900/70 to-neutral-950 border border-neutral-800 rounded-2xl p-6 shadow-xl">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
               <div>
                 <h2 className="text-base font-bold text-white font-['Space_Grotesk'] flex items-center gap-2"><Wallet className="w-4 h-4 text-orange-400" /> Royalties & Withdrawals</h2>
@@ -643,10 +643,10 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
-              <div className="p-4 rounded-xl bg-neutral-950/70 border border-neutral-800"><span className="text-[10px] uppercase tracking-wider text-neutral-500 block">Total Earnings</span><strong className="text-xl text-white">R{royaltySummary.totalEarnings.toFixed(2)}</strong></div>
-              <div className="p-4 rounded-xl bg-neutral-950/70 border border-neutral-800"><span className="text-[10px] uppercase tracking-wider text-neutral-500 block">Available</span><strong className="text-xl text-orange-400">R{royaltySummary.availableAmount.toFixed(2)}</strong></div>
-              <div className="p-4 rounded-xl bg-neutral-950/70 border border-neutral-800"><span className="text-[10px] uppercase tracking-wider text-neutral-500 block">Pending Withdrawal</span><strong className="text-xl text-amber-400">R{royaltySummary.pendingAmount.toFixed(2)}</strong></div>
-              <div className="p-4 rounded-xl bg-neutral-950/70 border border-neutral-800"><span className="text-[10px] uppercase tracking-wider text-neutral-500 block">Already Paid</span><strong className="text-xl text-blue-400">R{royaltySummary.paidAmount.toFixed(2)}</strong></div>
+              <div className="stb-royalty-metric p-4 rounded-xl bg-neutral-950/70 border border-neutral-800"><span className="text-[10px] uppercase tracking-wider text-neutral-500 block">Total Earnings</span><strong className="text-xl text-white">R{royaltySummary.totalEarnings.toFixed(2)}</strong></div>
+              <div className="stb-royalty-metric p-4 rounded-xl bg-neutral-950/70 border border-neutral-800"><span className="text-[10px] uppercase tracking-wider text-neutral-500 block">Available</span><strong className="text-xl text-orange-400">R{royaltySummary.availableAmount.toFixed(2)}</strong></div>
+              <div className="stb-royalty-metric p-4 rounded-xl bg-neutral-950/70 border border-neutral-800"><span className="text-[10px] uppercase tracking-wider text-neutral-500 block">Pending Withdrawal</span><strong className="text-xl text-amber-400">R{royaltySummary.pendingAmount.toFixed(2)}</strong></div>
+              <div className="stb-royalty-metric p-4 rounded-xl bg-neutral-950/70 border border-neutral-800"><span className="text-[10px] uppercase tracking-wider text-neutral-500 block">Already Paid</span><strong className="text-xl text-blue-400">R{royaltySummary.paidAmount.toFixed(2)}</strong></div>
             </div>
 
             <div className="mt-5 pt-5 border-t border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-3">
