@@ -241,6 +241,13 @@ class ApiService {
     });
   }
 
+  async updateReleaseDate(id: string, targetReleaseDate: string): Promise<{ message: string; release: Release }> {
+    return this.request<{ message: string; release: Release }>(`/api/releases/${encodeURIComponent(id)}/release-date`, {
+      method: 'PATCH',
+      body: JSON.stringify({ targetReleaseDate }),
+    });
+  }
+
   async updateReleaseWorkflowStatus(id: string, status: 'Delivered' | 'In Distribution' | 'Ingested' | 'Rejected', note?: string): Promise<{ message: string; release: Release }> {
     return this.request<{ message: string; release: Release }>(`/api/releases/${id}/workflow-status`, {
       method: 'PATCH',

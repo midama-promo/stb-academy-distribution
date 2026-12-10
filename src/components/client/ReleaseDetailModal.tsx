@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Share2,
@@ -47,6 +47,7 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [selectedTrackIndex, setSelectedTrackIndex] = useState(0);
+  const [editedReleaseDate, setEditedReleaseDate] = useState(release?.targetReleaseDate || '');
 
   // Asset download states
   const [downloadingAsset, setDownloadingAsset] = useState<string | null>(null);
@@ -55,6 +56,8 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
   // Admin action states
   const [actionLoading, setActionLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => { setEditedReleaseDate(release?.targetReleaseDate || ''); }, [release?.id, release?.targetReleaseDate]);
   
   // Deny modal / reason input state
   const [showDenyPrompt, setShowDenyPrompt] = useState(false);
@@ -85,6 +88,20 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
       setTimeout(() => setDownloadError(null), 6000);
     } finally {
       setDownloadingAsset(null);
+    }
+  };
+
+  const handleSaveReleaseDate = async () => {
+    if (!release || !editedReleaseDate) return;
+    try {
+      setActionLoading(true);
+      const result = await api.updateReleaseDate(release.id, editedReleaseDate);
+      setStatusMessage('Release date updated successfully.');
+      onStatusUpdated?.(result.release);
+    } catch (err: any) {
+      alert(err.message || 'Could not update the release date.');
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -666,6 +683,8 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
               )}
 
               {/* Final distribution controls are exclusively super-admin actions. */}
+              {isSuperAdmin && <div className="rounded-xl border border-neutral-700 bg-neutral-900/70 p-3 space-y-2"><p className="text-[10px] font-bold uppercase tracking-wider text-neutral-300">Super-admin release date</p><div className="flex flex-wrap items-center gap-2"><input type="date" value={editedReleaseDate} onChange={e=>setEditedReleaseDate(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-white" /><button type="button" disabled={actionLoading || !editedReleaseDate || editedReleaseDate===release.targetReleaseDate} onClick={handleSaveReleaseDate} className="rounded-lg bg-orange-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">Save release date</button></div><p className="text-[10px] text-neutral-500">Change the scheduled digital release date without changing the release status.</p></div>}
+
               {isSuperAdmin && <div className="rounded-xl border border-orange-800/50 bg-orange-950/10 p-3 space-y-3"><p className="text-[10px] font-bold uppercase tracking-wider text-orange-300">Distribution controls</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:grid-cols-4"><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('Ingested')} className="rounded-lg border border-violet-700 px-3 py-2.5 text-xs font-bold text-violet-200 disabled:opacity-40">Ingested</button><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('Delivered')} className="rounded-lg bg-orange-600 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-40">Mark Delivered</button><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('In Distribution')} className="rounded-lg border border-orange-700 px-3 py-2.5 text-xs font-bold text-orange-200 disabled:opacity-40">In Distribution</button><button type="button" disabled={actionLoading} onClick={()=>handleWorkflowStatus('Rejected')} className="rounded-lg border border-red-800 bg-red-950/30 px-3 py-2.5 text-xs font-bold text-red-300 disabled:opacity-40">Final Rejected</button></div><p className="text-[10px] text-neutral-500">Only the super administrator can assign final delivery states or attach pre-save links.</p></div>}
 
               {/* Primary Decision Action Buttons */}

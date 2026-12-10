@@ -669,10 +669,10 @@ apiRouter.post('/upload/artwork', authMiddleware, activeClientOnly, uploadArtwor
     try { fs.unlinkSync(req.file.path); } catch (_) {}
     return res.status(400).json({ error: 'Could not read artwork dimensions. Please upload a valid JPG/PNG image.' });
   }
-  const squareCover = parsedWidth === parsedHeight && parsedWidth >= 3000 && parsedWidth <= 4000;
+  const squareCover = parsedWidth === parsedHeight && parsedWidth >= 3000;
   if (!squareCover) {
     try { fs.unlinkSync(req.file.path); } catch (_) {}
-    return res.status(400).json({ error: `Artwork must be a square 3000–4000px audio cover (received ${parsedWidth}×${parsedHeight}px).` });
+    return res.status(400).json({ error: `Artwork must be a square audio cover of at least 3000×3000px (received ${parsedWidth}×${parsedHeight}px).` });
   }
 
   let storedFilename = req.file.filename;
@@ -1386,6 +1386,64 @@ apiRouter.post('/contract/accept', authMiddleware, activeClientOnly, (req: Authe
   res.json({ message: 'Artist agreement signed and saved.', acceptedAt, signature, contractText, version: STB_CONTRACT_VERSION });
 });
 
+
+function titleCaseDisplayName(value: unknown): string {
+  return String(value || '').trim().toLocaleLowerCase().replace(/(^|[\s\-'])\p{L}/gu, (match) => match.toLocaleUpperCase());
+}
+function normalizeIdentityName(value: unknown): string {
+  return String(value || '').normalize('NFKD').toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+function identitySimilarity(a: string, b: string): number {
+  if (!a || !b) return 0;
+  const previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(current[j - 1] + 1, previous[j] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    for (let j = 0; j <= b.length; j++) previous[j] = current[j];
+  }
+  return 1 - previous[b.length] / Math.max(a.length, b.length);
+}
+function validateLegalCreditNames(user: User, body: any, tracks: any[]): string | null {
+  const aliases = [
+    user.artistName, user.name,
+    ...(Array.isArray(body.primaryArtists) ? body.primaryArtists : []),
+    ...(Array.isArray(body.featuredArtists) ? body.featuredArtists : []),
+    ...(Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles.map((p:any)=>p?.name) : []),
+    ...(Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles.map((p:any)=>p?.name) : []),
+    ...tracks.flatMap((t:any)=>[
+      ...(Array.isArray(t?.primaryArtists)?t.primaryArtists:[]),
+      ...(Array.isArray(t?.featuredArtists)?t.featuredArtists:[]),
+      ...(Array.isArray(t?.artistProfiles)?t.artistProfiles.map((p:any)=>p?.name):[]),
+    ]),
+  ].map(normalizeIdentityName).filter(Boolean);
+  const allCreditNames = [
+    ...(Array.isArray(body.composers)?body.composers:[]),
+    ...(Array.isArray(body.producers)?body.producers:[]),
+    ...(Array.isArray(body.publishers)?body.publishers:[]),
+    ...tracks.flatMap((t:any)=>[
+      ...(Array.isArray(t?.composers)?t.composers:[]),
+      ...(Array.isArray(t?.producers)?t.producers:[]),
+      ...(Array.isArray(t?.publishers)?t.publishers:[]),
+      ...(Array.isArray(t?.writers)?t.writers.map((c:any)=>c?.name):[]),
+      ...(Array.isArray(t?.trackPublishers)?t.trackPublishers.map((c:any)=>c?.name):[]),
+      ...(Array.isArray(t?.trackProducers)?t.trackProducers.map((c:any)=>c?.name):[]),
+      ...(Array.isArray(t?.additionalContributors)?t.additionalContributors.map((c:any)=>c?.name):[]),
+    ]),
+  ].map((x:any)=>String(x||'').trim()).filter(Boolean);
+  const accountLegalName = normalizeIdentityName(`${user.realFirstName || ''} ${user.realSurname || ''}`);
+  for (const credit of allCreditNames) {
+    const parts = credit.split(/\s+/).filter(Boolean);
+    if (parts.length < 2) return `“${credit}” is not a full legal name. Enter the person's real first name and surname.`;
+    const normalizedCredit = normalizeIdentityName(credit);
+    if (normalizedCredit !== accountLegalName && aliases.some(alias => alias === normalizedCredit || (Math.min(alias.length, normalizedCredit.length) >= 8 && identitySimilarity(alias, normalizedCredit) >= 0.88))) {
+      return `“${credit}” appears to be an artist/stage name or a close spelling of one. Credits must use that person's real first name and surname, not their artist name.`;
+    }
+  }
+  return null;
+}
+
 // Audio release submission — STB Academy label portal
 apiRouter.post('/releases', authMiddleware, activeClientOnly, async (req: AuthenticatedRequest, res: Response) => {
   const user = req.user!;
@@ -1396,8 +1454,8 @@ apiRouter.post('/releases', authMiddleware, activeClientOnly, async (req: Authen
   const title = String(body.title || '').trim().slice(0,180);
   const primaryArtists = Array.isArray(body.primaryArtists) ? body.primaryArtists.map((x: any) => String(x).trim()).filter(Boolean) : [];
   const genre = String(body.genre || '').trim().slice(0,100);
-  const credits = [...(Array.isArray(body.composers) ? body.composers : []), ...(Array.isArray(body.producers) ? body.producers : []), ...(Array.isArray(body.publishers) ? body.publishers : [])].map((x: any) => String(x || '').trim()).filter(Boolean);
-  if (credits.some((name: string) => name.split(/\s+/).length < 2)) return res.status(400).json({ error: 'Composer and producer credits must be entered using real first name and surname.' });
+  const creditError = validateLegalCreditNames(user, body, Array.isArray(body.tracks) ? body.tracks : []);
+  if (creditError) return res.status(400).json({ error: creditError });
   const artworkUrl = String(body.artworkUrl || '').trim();
   const artworkStoredFilename = String(body.storedArtworkFilename || '').trim();
   if (!isOwnedUploadedAsset(user.id, 'artwork', artworkStoredFilename, artworkUrl)) return res.status(400).json({ error: 'Upload the release cover artwork through this STB Academy portal before submitting.' });
@@ -1434,12 +1492,12 @@ apiRouter.post('/releases', authMiddleware, activeClientOnly, async (req: Authen
     const cleanList = (value: any, max = 30) => Array.isArray(value) ? value.map((x: any) => String(x || '').trim().slice(0,180)).filter(Boolean).slice(0,max) : [];
     return {
       id: `trk_${crypto.randomUUID()}`, trackNumber: i + 1,
-      title: String(t.title || filename.replace(/\.mp3$/i,'')).trim().slice(0,180),
+      title: titleCaseDisplayName(t.title || filename.replace(/\.mp3$/i,'')).slice(0,180),
       version: String(t.version || body.version || '1.0').trim().slice(0,40), filename, storedFilename, fileUrl,
       fileSize: Number(t.fileSize) || 0, explicit: releaseType === 'Single' ? !!body.explicit : !!t.explicit,
       ...(releaseType !== 'Single' ? {
-        primaryArtists: cleanList(t.primaryArtists), featuredArtists: cleanList(t.featuredArtists),
-        artistProfiles: Array.isArray(t.artistProfiles) ? t.artistProfiles.slice(0,60).map((profile:any)=>({name:String(profile?.name||'').trim().slice(0,180),role:profile?.role==='featured'?'featured':'primary',spotifyProfileUrl:profile?.spotifyProfileCreateRequested?undefined:(String(profile?.spotifyProfileUrl||'').trim().slice(0,1000)||undefined),appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?undefined:(String(profile?.appleMusicProfileUrl||'').trim().slice(0,1000)||undefined),spotifyProfileCreateRequested:!!profile?.spotifyProfileCreateRequested,appleMusicProfileCreateRequested:!!profile?.appleMusicProfileCreateRequested,socialMediaLinks:Array.isArray(profile?.socialMediaLinks)?profile.socialMediaLinks.map((x:any)=>String(x||'').trim().slice(0,1000)).filter(Boolean).slice(0,3):[]})).filter((profile:any)=>profile.name) : [],
+        primaryArtists: cleanList(t.primaryArtists).map(titleCaseDisplayName), featuredArtists: cleanList(t.featuredArtists).map(titleCaseDisplayName),
+        artistProfiles: Array.isArray(t.artistProfiles) ? t.artistProfiles.slice(0,60).map((profile:any)=>({name:titleCaseDisplayName(profile?.name).slice(0,180),role:profile?.role==='featured'?'featured':'primary',spotifyProfileUrl:profile?.spotifyProfileCreateRequested?undefined:(String(profile?.spotifyProfileUrl||'').trim().slice(0,1000)||undefined),appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?undefined:(String(profile?.appleMusicProfileUrl||'').trim().slice(0,1000)||undefined),spotifyProfileCreateRequested:!!profile?.spotifyProfileCreateRequested,appleMusicProfileCreateRequested:!!profile?.appleMusicProfileCreateRequested,socialMediaLinks:Array.isArray(profile?.socialMediaLinks)?profile.socialMediaLinks.map((x:any)=>String(x||'').trim().slice(0,1000)).filter(Boolean).slice(0,3):[]})).filter((profile:any)=>profile.name) : [],
         genre: String(t.genre || '').trim().slice(0,100), subGenre: String(t.subGenre || '').trim().slice(0,100),
         language: String(t.language || '').trim().slice(0,80), lyricsLanguage: String(t.lyricsLanguage || '').trim().slice(0,80),
         countryOfRecording: String(t.countryOfRecording || '').trim().slice(0,100),
@@ -1468,7 +1526,7 @@ apiRouter.post('/releases', authMiddleware, activeClientOnly, async (req: Authen
   const now = new Date().toISOString();
   const release: Release = {
     id: `rel_${crypto.randomUUID()}`, userId: user.id, userEmail: user.email, artistLabelName: user.artistName || user.name, labelName: String(body.labelName || '').trim().slice(0,180) || undefined,
-    refNumber: generateRefNumber(), title, releaseType, primaryArtists, featuredArtists: Array.isArray(body.featuredArtists) ? body.featuredArtists.map((x: any) => String(x).trim()).filter(Boolean) : [],
+    refNumber: generateRefNumber(), title, releaseType, primaryArtists: primaryArtists.map(titleCaseDisplayName), featuredArtists: Array.isArray(body.featuredArtists) ? body.featuredArtists.map(titleCaseDisplayName).filter(Boolean) : [],
     genre, subGenre: String(body.subGenre || '').trim().slice(0,100), language: String(body.language || '').trim().slice(0,80), lyricsLanguage: String(body.lyricsLanguage || '').trim().slice(0,80),
     version: String(body.version || '1.0').trim().slice(0,40), lyrics: String(body.lyrics || '').slice(0,20000), previewStart: Number.isFinite(Number(body.previewStart)) ? Number(body.previewStart) : undefined,
     dspSelections: Array.isArray(body.dspSelections) ? body.dspSelections.map((x: any) => String(x).slice(0,80)).slice(0,30) : [],
@@ -1477,20 +1535,33 @@ apiRouter.post('/releases', authMiddleware, activeClientOnly, async (req: Authen
     cLine: String(body.cLine || '').trim().slice(0,180) || undefined, pLine: String(body.pLine || '').trim().slice(0,180) || undefined,
     artworkUrl, artworkFilename: String(body.artworkFilename || 'cover-art.jpg'), storedArtworkFilename: artworkStoredFilename,
     artworkDimensions: body.artworkDimensions && Number.isFinite(Number(body.artworkDimensions.width)) ? { width: Number(body.artworkDimensions.width), height: Number(body.artworkDimensions.height) } : undefined,
-    tracks, audioMasterPending, primaryArtistProfiles: (Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles : []).map((profile:any)=>({...profile,spotifyProfileUrl:profile?.spotifyProfileCreateRequested?'':profile?.spotifyProfileUrl,appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?'':profile?.appleMusicProfileUrl})), featuredArtistProfiles: (Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles : []).map((profile:any)=>({...profile,spotifyProfileUrl:profile?.spotifyProfileCreateRequested?'':profile?.spotifyProfileUrl,appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?'':profile?.appleMusicProfileUrl})), artistProfiles: [...(Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles : []), ...(Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles : [])].map((profile:any)=>({...profile,spotifyProfileUrl:profile?.spotifyProfileCreateRequested?'':profile?.spotifyProfileUrl,appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?'':profile?.appleMusicProfileUrl})), clientNotes: String(body.clientNotes || '').trim().slice(0,3000) || undefined, status: 'Pending Review', allowPublicShare: false, submittedAt: now, updatedAt: now,
+    tracks, audioMasterPending, primaryArtistProfiles: (Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles : []).map((profile:any)=>({...profile,name:titleCaseDisplayName(profile?.name),spotifyProfileUrl:profile?.spotifyProfileCreateRequested?'':profile?.spotifyProfileUrl,appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?'':profile?.appleMusicProfileUrl})), featuredArtistProfiles: (Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles : []).map((profile:any)=>({...profile,name:titleCaseDisplayName(profile?.name),spotifyProfileUrl:profile?.spotifyProfileCreateRequested?'':profile?.spotifyProfileUrl,appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?'':profile?.appleMusicProfileUrl})), artistProfiles: [...(Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles : []), ...(Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles : [])].map((profile:any)=>({...profile,name:titleCaseDisplayName(profile?.name),spotifyProfileUrl:profile?.spotifyProfileCreateRequested?'':profile?.spotifyProfileUrl,appleMusicProfileUrl:profile?.appleMusicProfileCreateRequested?'':profile?.appleMusicProfileUrl})), clientNotes: String(body.clientNotes || '').trim().slice(0,3000) || undefined, status: 'Pending Review', allowPublicShare: false, submittedAt: now, updatedAt: now,
     statusHistory: [{ status: 'Pending Review', note: 'New STB Academy audio release submitted.', timestamp: now, updatedBy: user.name }], grossRoyaltyAmount: 0, royaltyAmount: 0, labelShareAmount: 0,
   };
   db.createRelease(release);
   const audioArtistProfiles = [
-    ...(Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles.map((artist: any) => ({ ...artist, role: 'primary' as const })) : []),
-    ...(Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles.map((artist: any) => ({ ...artist, role: 'featured' as const })) : []),
-    ...trackProfileRows.map((artist:any)=>({...artist,role:artist?.role==='featured'?'featured' as const:'primary' as const})),
+    ...(Array.isArray(body.primaryArtistProfiles) ? body.primaryArtistProfiles.map((artist: any) => ({ ...artist, name: titleCaseDisplayName(artist?.name), role: 'primary' as const })) : []),
+    ...(Array.isArray(body.featuredArtistProfiles) ? body.featuredArtistProfiles.map((artist: any) => ({ ...artist, name: titleCaseDisplayName(artist?.name), role: 'featured' as const })) : []),
+    ...trackProfileRows.map((artist:any)=>({...artist,name:titleCaseDisplayName(artist?.name),role:artist?.role==='featured'?'featured' as const:'primary' as const})),
     ...artistCreditsFromNames(primaryArtists, Array.isArray(body.featuredArtists) ? body.featuredArtists.map((x: any) => String(x).trim()).filter(Boolean) : []),
   ];
   upsertClientArtistLibrary(user.id, audioArtistProfiles);
   const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   void sendAdminReleaseEmail(release, baseUrl).catch(err => console.error('[RELEASE] Admin notification failed:', err));
   res.status(201).json({ message: 'Your audio release has been submitted to STB Academy for review.', release });
+});
+
+// Super-admin-only release date editor. This does not alter the submission or delivery status.
+apiRouter.patch('/releases/:id/release-date', authMiddleware, superAdminOnly, (req: AuthenticatedRequest, res: Response) => {
+  const existing = db.findReleaseById(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Release not found.' });
+  const date = String(req.body?.targetReleaseDate || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(new Date(`${date}T00:00:00`).getTime())) {
+    return res.status(400).json({ error: 'Enter a valid release date.' });
+  }
+  const updated = db.updateRelease(existing.id, { targetReleaseDate: date, updatedAt: new Date().toISOString() });
+  if (!updated) return res.status(404).json({ error: 'Release could not be updated.' });
+  return res.json({ message: 'Release date updated.', release: updated });
 });
 
 // Admin workflow milestones that are distinct from approval and final distribution completion.

@@ -19,7 +19,7 @@ export const Requirements: React.FC = () => {
     const img = new Image();
     img.onload = () => {
       const isSquare = img.width === img.height;
-      const validSize = img.width >= 1000 && img.width <= 2500;
+      const validSize = img.width >= 3000 && img.height >= 3000;
       setTestArtworkResult({
         width: img.width,
         height: img.height,
@@ -107,7 +107,7 @@ export const Requirements: React.FC = () => {
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
-                <span><strong>Between 3000×3000 and 4000×4000 pixels</strong>.</span>
+                <span><strong>At least 3000×3000 pixels (square; no upper size limit)</strong>.</span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
@@ -214,7 +214,7 @@ export const Requirements: React.FC = () => {
                     <AlertTriangle className="w-4 h-4 text-orange-500" />
                   )}
                   <span className={testArtworkResult.validSize ? 'text-orange-400' : 'text-orange-400'}>
-                    {testArtworkResult.validSize ? '3000–4000px OK' : 'Size Invalid'}
+                    {testArtworkResult.validSize ? '3000px minimum OK' : 'Size Invalid'}
                   </span>
                 </div>
 
@@ -236,7 +236,7 @@ export const Requirements: React.FC = () => {
                 </p>
               ) : (
                 <p className="text-orange-400 font-medium pt-1">
-                  ✗ Needs adjustment: Please export your artwork as a square JPG or PNG between 3000×3000 and 4000×4000 pixels.
+                  ✗ Needs adjustment: Please export your artwork as a square JPG or PNG at least 3000×3000 pixels.
                 </p>
               )}
             </div>
